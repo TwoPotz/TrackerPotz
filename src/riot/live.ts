@@ -4,7 +4,7 @@ export type Player = {
   puuid: string;
   isMe: boolean;
   enemy: boolean;
-  /** El jugador activó ocultar su nombre: no se consulta ni nombre ni stats. */
+  /** El jugador activó ocultar su nombre: se muestran sus stats, pero su nombre nunca se consulta. */
   hidden: boolean;
   agentId: string;
   name: string | null;

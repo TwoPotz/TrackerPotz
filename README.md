@@ -22,7 +22,7 @@ Reglas del proyecto:
 
 - Los tokens viven en memoria y solo se envían a Riot. La cookie de sesión la guarda el WebView; *Sign out* la invalida.
 - Los rivales aparecen solo con la partida ya empezada, no en la selección de agente.
-- De quien oculta su nombre no se consulta ni nombre ni stats.
+- Quien oculta su nombre aparece como "Hidden", con stats. Su nombre no se consulta.
 - Solo lectura: ninguna llamada modifica la cuenta o la partida.
 
 ## Desarrollo

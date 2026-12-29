@@ -50,7 +50,6 @@ export function Live({ session, onExpired }: { session: Session; onExpired: () =
         setChecked(true);
         if (live) wait = POLL_MS[live.phase];
         for (const p of live?.players ?? []) {
-          if (p.hidden) continue;
           loader.load(p.puuid).then(
             (r) => alive && setStats((prev) => ({ ...prev, [p.puuid]: r })),
             (e) => {

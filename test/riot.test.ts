@@ -64,7 +64,7 @@ describe('http', () => {
 });
 
 describe('partida en vivo', () => {
-  it('separa aliados y rivales, y no consulta a jugadores ocultos de ningún equipo', async () => {
+  it('separa aliados y rivales, y no consulta el nombre de jugadores ocultos de ningún equipo', async () => {
     const api = stub({
       corePlayer: async () => ({ MatchID: 'm' }),
       coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS', MapID: 'x', Players: [

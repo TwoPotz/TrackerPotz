@@ -49,7 +49,7 @@ function Row({ p, stats, content }: { p: Player; stats: StatsState[string]; cont
         </View>
         <Text style={s.tier}>{tier}</Text>
       </View>
-      {p.hidden ? null : loaded ? (
+      {loaded ? (
         <View style={s.stats}>
           <Stat label="K/D" value={fmt(loaded.kd, 2)} />
           <Stat label="HS" value={fmt(loaded.hs, 0, '%')} />

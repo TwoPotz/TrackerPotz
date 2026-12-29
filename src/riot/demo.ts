@@ -23,6 +23,8 @@ export const DEMO_STATS: Record<string, Stats> = {
   me: { tier: 16, matches: 5, kd: 1.12, hs: 24, win: 60 },
   b: { tier: 13, matches: 5, kd: 0.94, hs: 18, win: 40 },
   c: { tier: 18, matches: 5, kd: 1.31, hs: 29, win: 80 },
+  d: { tier: 16, matches: 5, kd: 1.05, hs: 20, win: 60 },
+  g: { tier: 18, matches: 5, kd: 1.26, hs: 27, win: 60 },
   f: { tier: 16, matches: 5, kd: 1.2, hs: 22, win: 60 },
   h: { tier: 13, matches: 5, kd: 0.88, hs: 15, win: 40 },
   i: { tier: 16, matches: 5, kd: 1.03, hs: 19, win: 40 },
