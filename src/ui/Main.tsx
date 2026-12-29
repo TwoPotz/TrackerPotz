@@ -7,7 +7,7 @@ import { Career } from './Career';
 import { Live } from './Live';
 import { Tabs } from './Tabs';
 
-type Props = { session: Session; onExpired: () => void; onSignOut: () => void };
+type Props = { session: Session; onExpired: () => void; onSignOut?: () => void };
 
 export function Main({ session, onExpired, onSignOut }: Props) {
   const [content, setContent] = useState(EMPTY_CONTENT);

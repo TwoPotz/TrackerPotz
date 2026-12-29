@@ -15,7 +15,7 @@ import { C, F } from './theme';
 type Props = {
   api: RiotApi; loader: StatsLoader; me: string; content: Content; active: boolean; onExpired: () => void;
 } & HeaderProps;
-type HeaderProps = { name: string; exitLabel: string; onExit: () => void };
+type HeaderProps = { name: string; exitLabel: string; /** Ausente en PC, donde la cuenta la decide el Riot Client. */ onExit?: () => void };
 
 /** Se actualiza al abrir la pestaña o cambiar de modo; las partidas ya vistas salen de la caché. */
 export function Career({ api, loader, me, content, active, onExpired, ...header }: Props) {
@@ -89,10 +89,12 @@ export function CareerView({
         <Text style={s.player} numberOfLines={1}>
           {player || 'Career'}{tag ? <Text style={s.tag}> #{tag}</Text> : null}
         </Text>
-        <Pressable onPress={onExit} hitSlop={8} style={s.exit} accessibilityRole="button">
-          <Text style={s.sub}>{exitLabel}</Text>
-          <ExitIcon color={C.dim} size={16} />
-        </Pressable>
+        {onExit ? (
+          <Pressable onPress={onExit} hitSlop={8} style={s.exit} accessibilityRole="button">
+            <Text style={s.sub}>{exitLabel}</Text>
+            <ExitIcon color={C.dim} size={16} />
+          </Pressable>
+        ) : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         {FILTERS.map(([id, label]) => (

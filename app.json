@@ -10,13 +10,18 @@
       "supportsTablet": true
     },
     "platforms": [
-      "ios"
+      "ios",
+      "web"
     ],
     "runtimeVersion": {
       "policy": "sdkVersion"
     },
     "plugins": [
       "expo-font"
-    ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
   }
 }

@@ -3,6 +3,7 @@ name: Publicar en Expo Go
 on:
   push:
     branches: [main, claude/gracious-brown-vxigv1]
+    paths-ignore: ['desktop/**', '.github/workflows/desktop.yml', '*.md']
   workflow_dispatch:
 
 permissions:

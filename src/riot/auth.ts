@@ -7,7 +7,8 @@ export const LOGOUT_URL = 'https://auth.riotgames.com/logout';
 
 export type Tokens = { accessToken: string; idToken: string };
 /** Vive solo en memoria: nunca se escribe en disco ni en logs. */
-export type Session = Tokens & {
+export type Session = {
+  accessToken: string;
   entitlement: string;
   puuid: string;
   region: string;
@@ -55,7 +56,7 @@ export async function createSession(tokens: Tokens): Promise<Session> {
   ]);
   const region = String(geo?.affinities?.live);
   const session = {
-    ...tokens,
+    accessToken: tokens.accessToken,
     entitlement: ent?.entitlements_token,
     puuid: user?.sub,
     region,

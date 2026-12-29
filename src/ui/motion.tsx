@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { CrosshairIcon } from './icons';
 import { C } from './theme';
 
-/** Valor 0→1 en bucle; se queda quieto si el usuario activó Reducir movimiento. */
+/**
+ * Valor 0→1 en bucle; se queda quieto si el usuario activó Reducir movimiento.
+ * En PC siempre está quieto: animar en JS gastaría CPU mientras juegas.
+ */
 function useLoop(duration: number, still: number) {
   const value = useRef(new Animated.Value(still)).current;
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     let alive = true;
     AccessibilityInfo.isReduceMotionEnabled().then((r) => alive && setReduced(r)).catch(() => {});
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);

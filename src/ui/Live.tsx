@@ -1,13 +1,14 @@
-import { useKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { RiotApi } from '../riot/api';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
 import { fetchLive, type LiveMatch } from '../riot/live';
 import type { StatsLoader } from '../riot/stats';
 import { Team, type StatsState } from './Team';
+import { isForeground, onForeground } from './foreground';
+import { useKeepAwake } from './keepAwake';
 import { Radar } from './motion';
 import { C, F } from './theme';
 
@@ -67,16 +68,16 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
       } finally {
         busy = false;
         // En segundo plano no se consulta; al volver, el listener reanuda.
-        if (alive && AppState.currentState !== 'background') timer = setTimeout(poll, wait);
+        if (alive && isForeground()) timer = setTimeout(poll, wait);
       }
     };
 
     poll();
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') poll();
-      else if (state === 'background') clearTimeout(timer);
+    const unsubscribe = onForeground((foreground) => {
+      if (foreground) poll();
+      else clearTimeout(timer);
     });
-    return () => { alive = false; clearTimeout(timer); sub.remove(); };
+    return () => { alive = false; clearTimeout(timer); unsubscribe(); };
   }, [api, loader, names, me, onExpired]);
 
   return (

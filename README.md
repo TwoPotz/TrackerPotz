@@ -1,6 +1,6 @@
 # TrackerPotz
 
-App de iPhone que muestra a los jugadores de tu partida de Valorant, aliados y enemigos: nombre, agente, rango, K/D, HS% y victorias. También muestra tu carrera: rango, promedios, insights y últimas partidas. No ejecuta nada en el PC.
+App de iPhone que muestra a los jugadores de tu partida de Valorant, aliados y enemigos: nombre, agente, rango, K/D, HS% y victorias. También muestra tu carrera: rango, promedios, insights y últimas partidas. La versión de iPhone no necesita nada en el PC.
 
 > **Riesgo:** usa la API interna de Riot, que no tiene soporte oficial, con tu sesión real. Riot puede sancionar la cuenta. Prueba con una secundaria.
 
@@ -31,6 +31,17 @@ Reglas del proyecto:
 - **Live game:** los dos equipos de la partida en curso.
 - **Career:** rango, máximo histórico, K/D, victorias, HS%, racha, agentes y mapas más jugados, y ACS de tus últimas 20 partidas, filtradas por modo. Toca una partida para ver su marcador, sin nombres de jugadores. Deathmatch no cuenta en los promedios.
 
+## Versión de PC (portable)
+
+Un solo `TrackerPotz.exe`, sin instalador. Descárgalo de *Actions → App de PC*, en los artefactos de la última ejecución.
+
+- Usa la cuenta abierta en el Riot Client y cambia sola cuando cambias de cuenta. No pide login ni guarda tokens.
+- Valorant debe estar abierto. No lee la memoria del juego ni pone overlay.
+- Minimizada no hace consultas.
+- Necesita WebView2, incluido en Windows 11 y en Windows 10 actualizado, que guarda su caché en `%LOCALAPPDATA%\dev.twopotz.trackerpotz`.
+
+El código nativo está en `desktop/src-tauri`; la interfaz es la misma que la del iPhone, con `App.web.tsx` como entrada.
+
 ## Desarrollo
 
 ```sh
@@ -38,4 +49,5 @@ npm ci
 npm test
 npm run typecheck
 npm start
+npm run desktop:build   # .exe portable, en Windows
 ```
