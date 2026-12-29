@@ -89,5 +89,5 @@ const s = StyleSheet.create({
   primary: { backgroundColor: C.accent, borderColor: C.accent },
   pressed: { opacity: 0.7 },
   buttonText: { color: C.text, fontSize: 16, fontWeight: '600' },
-  primaryText: { color: C.bg },
+  primaryText: { color: C.onAccent },
 });

@@ -84,20 +84,20 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const COL = 46;
 const s = StyleSheet.create({
-  list: { paddingHorizontal: 12, paddingBottom: 4, gap: 4 },
+  list: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4, gap: 4 },
   fit: { flex: 1 },
   title: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   phase: { color: C.text, fontSize: 20, fontWeight: '700' },
   where: { color: C.dim, fontSize: 14, flex: 1 },
   sideHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8, marginTop: 4 },
-  side: { color: C.accent, fontSize: 14, fontWeight: '700', flex: 1 },
+  side: { color: C.good, fontSize: 14, fontWeight: '700', flex: 1 },
   enemy: { color: C.bad },
   label: { color: C.dim, fontSize: 12, width: COL, textAlign: 'center' },
   row: {
     flexGrow: 1, flexShrink: 1, flexBasis: 44, minHeight: 40, maxHeight: 64, flexDirection: 'row', alignItems: 'center',
     gap: 8, paddingHorizontal: 7, backgroundColor: C.card, borderRadius: 8, borderWidth: 1, borderColor: C.card,
   },
-  mine: { borderColor: C.accent },
+  mine: { borderColor: C.good },
   icon: { width: 36, height: 36, borderRadius: 6, backgroundColor: C.line },
   who: { flex: 1 },
   name: { color: C.text, fontSize: 15, fontWeight: '600' },
