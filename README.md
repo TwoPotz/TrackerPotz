@@ -1,1 +1,35 @@
 # TrackerPotz
+
+App de iPhone que muestra a tu equipo de Valorant durante la partida: nombre, agente, rango, K/D, HS% y victorias. No ejecuta nada en el PC.
+
+> **Riesgo:** usa la API interna de Riot, que no tiene soporte oficial, con tu sesión real. Riot puede sancionar la cuenta. Prueba con una secundaria.
+
+## Instalar sin PC
+
+1. Crea una cuenta en [expo.dev](https://expo.dev) e instala **Expo Go** desde el App Store. Inicia sesión en Expo Go con esa cuenta.
+2. En expo.dev, crea un access token en los ajustes de la cuenta.
+3. En GitHub: *Settings → Secrets and variables → Actions → New repository secret*. Nombre: `EXPO_TOKEN`.
+4. En *Actions → Publicar en Expo Go*, abre la última ejecución y pulsa *Re-run all jobs*.
+5. Abre TrackerPotz desde la lista de proyectos de Expo Go.
+
+## Cómo funciona
+
+- **Login:** página de Riot en un WebView. La app captura el token de la URL final y no lee la contraseña. En el WebView, el login con Google puede estar bloqueado; usa usuario y contraseña de Riot.
+- **Partida:** consulta los endpoints `pregame` y `core-game` cada 5 a 30 s, solo con la app abierta.
+- **Stats:** últimas 5 competitivas de cada compañero.
+
+Reglas del proyecto:
+
+- Los tokens viven en memoria y solo se envían a Riot. La cookie de sesión la guarda el WebView; *Cerrar sesión* la invalida.
+- Los rivales se descartan al recibir la respuesta.
+- De quien oculta su nombre no se consulta ni nombre ni stats.
+- Solo lectura: ninguna llamada modifica la cuenta o la partida.
+
+## Desarrollo
+
+```sh
+npm ci
+npm test
+npm run typecheck
+npm start
+```

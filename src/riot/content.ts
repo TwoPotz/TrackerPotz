@@ -1,0 +1,23 @@
+import { http } from './http';
+
+export type Content = {
+  agents: Record<string, { name: string; icon: string }>;
+  maps: Record<string, string>;
+  tiers: Record<number, string>;
+};
+export const EMPTY_CONTENT: Content = { agents: {}, maps: {}, tiers: {} };
+
+/** Nombres e iconos públicos; esta petición no lleva credenciales. */
+export async function loadContent(): Promise<Content> {
+  const base = 'https://valorant-api.com/v1';
+  const [agents, maps, tiers] = await Promise.all([
+    http(`${base}/agents?isPlayableCharacter=true&language=es-MX`),
+    http(`${base}/maps?language=es-MX`),
+    http(`${base}/competitivetiers?language=es-MX`),
+  ]);
+  return {
+    agents: Object.fromEntries(agents.data.map((a: any) => [a.uuid, { name: a.displayName, icon: a.displayIcon }])),
+    maps: Object.fromEntries(maps.data.map((m: any) => [m.mapUrl, m.displayName])),
+    tiers: Object.fromEntries(tiers.data.at(-1).tiers.map((t: any) => [t.tier, t.tierName])),
+  };
+}

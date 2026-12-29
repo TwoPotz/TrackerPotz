@@ -1,0 +1,115 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSession, parseRedirect, shardFor } from '../src/riot/auth';
+import { riotApi, type RiotApi } from '../src/riot/api';
+import { http, HttpError } from '../src/riot/http';
+import { fetchLive } from '../src/riot/live';
+import { computeStats, StatsLoader } from '../src/riot/stats';
+
+afterEach(() => vi.unstubAllGlobals());
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const player = (Subject: string, TeamID: string, Incognito?: boolean) =>
+  ({ Subject, TeamID, CharacterID: 'ABC', PlayerIdentity: { Incognito } });
+const stub = (over: Record<string, unknown>) => ({
+  corePlayer: async () => null, coreMatch: async () => null,
+  pregamePlayer: async () => null, pregameMatch: async () => null,
+  names: vi.fn(async (ids: string[]) => ids.map((i) => ({ Subject: i, GameName: i, TagLine: 'T' }))),
+  ...over,
+}) as unknown as RiotApi;
+
+describe('auth', () => {
+  it('extrae tokens solo del redirect de playvalorant.com', () => {
+    const f = '#access_token=a%2Eb&scope=openid&id_token=c&expires_in=3600';
+    expect(parseRedirect(`https://playvalorant.com/opt_in${f}`)).toEqual({ accessToken: 'a.b', idToken: 'c' });
+    expect(parseRedirect(`https://playvalorant.com/es-es/opt_in/${f}`)).not.toBeNull();
+    expect(parseRedirect(`https://playvalorant.com.evil.io/opt_in${f}`)).toBeNull();
+    expect(parseRedirect(`http://playvalorant.com/opt_in${f}`)).toBeNull();
+    expect(parseRedirect('https://playvalorant.com/opt_in#error=access_denied')).toBeNull();
+  });
+  it('mapea LATAM y Brasil al shard na y rechaza regiones desconocidas', () => {
+    expect([shardFor('latam'), shardFor('br'), shardFor('eu')]).toEqual(['na', 'na', 'eu']);
+    expect(() => shardFor('x.evil.io/')).toThrow();
+    expect(() => shardFor('constructor')).toThrow();
+  });
+  it('arma la sesión y manda los tokens solo a Riot', async () => {
+    const f = vi.fn(async (url: string, _init?: any) =>
+      url.includes('entitlements') ? reply({ entitlements_token: 'E' })
+      : url.includes('userinfo') ? reply({ sub: 'me' })
+      : url.includes('riot-geo') ? reply({ affinities: { live: 'latam' } })
+      : reply({ data: { riotClientVersion: 'v' } }));
+    vi.stubGlobal('fetch', f);
+    const s = await createSession({ accessToken: 'A', idToken: 'I' });
+    expect(s).toMatchObject({ entitlement: 'E', puuid: 'me', region: 'latam', shard: 'na', clientVersion: 'v' });
+    for (const [url, init] of f.mock.calls) {
+      const isRiot = new URL(url).hostname.endsWith('.riotgames.com');
+      expect('Authorization' in init.headers).toBe(isRiot);
+    }
+    f.mockClear();
+    f.mockImplementation(async () => reply({}));
+    await riotApi(s).corePlayer();
+    expect(f.mock.calls[0][0]).toBe('https://glz-latam-1.na.a.pvp.net/core-game/v1/players/me');
+  });
+});
+
+describe('http', () => {
+  it('reconoce el token caducado y no filtra la ruta', async () => {
+    vi.stubGlobal('fetch', async () => reply({ errorCode: 'BAD_CLAIMS' }, 400));
+    const e = await http('https://pd.na.a.pvp.net/mmr/secreto').catch((x) => x);
+    expect(e.expired).toBe(true);
+    expect(e.message).not.toContain('secreto');
+  });
+  it('tolera cuerpos que no son JSON', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html>', { status: 503 }));
+    await expect(http('https://x.y/z')).rejects.toMatchObject({ status: 503, expired: false });
+  });
+});
+
+describe('partida en vivo', () => {
+  it('descarta rivales y no consulta a jugadores ocultos', async () => {
+    const api = stub({
+      corePlayer: async () => ({ MatchID: 'm' }),
+      coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS', MapID: 'x', Players: [
+        player('rival', 'Red', false), player('oculto', 'Blue', true), player('dudoso', 'Blue'),
+        player('amigo', 'Blue', false), player('me', 'Blue', true)] }),
+    });
+    const live = await fetchLive(api, 'me', new Map());
+    expect(live!.team.map((p) => [p.puuid, p.hidden, p.name])).toEqual([
+      ['me', false, 'me#T'], ['oculto', true, null], ['dudoso', true, null], ['amigo', false, 'amigo#T']]);
+    expect(api.names).toHaveBeenCalledWith(['me', 'amigo']);
+  });
+  it('lee la selección de agente y cachea nombres', async () => {
+    const api = stub({
+      pregamePlayer: async () => ({ MatchID: 'p' }),
+      pregameMatch: async () => ({ ID: 'p', AllyTeam: { Players: [player('me', 'Blue', false)] } }),
+    });
+    const names = new Map();
+    expect((await fetchLive(api, 'me', names))!.phase).toBe('pregame');
+    await fetchLive(api, 'me', names);
+    expect(api.names).toHaveBeenCalledTimes(1);
+  });
+  it('devuelve null fuera de partida', async () => {
+    expect(await fetchLive(stub({}), 'me', new Map())).toBeNull();
+  });
+});
+
+describe('stats', () => {
+  const match = (won: boolean) => ({
+    players: [{ subject: 'a', teamId: 'Blue', stats: { kills: 20, deaths: 10 } }, { subject: 'b', teamId: 'Red', stats: { kills: 5, deaths: 10 } }],
+    teams: [{ teamId: 'Blue', won }, { teamId: 'Red', won: !won }],
+    roundResults: [{ playerStats: [{ subject: 'a', damage: [{ headshots: 1, bodyshots: 2, legshots: 1 }] }] }],
+  });
+  it('calcula K/D, HS% y victorias', () => {
+    expect(computeStats([match(true), match(false)], 'a')).toEqual({ matches: 2, kd: 2, hs: 25, win: 50 });
+    expect(computeStats([], 'a')).toEqual({ matches: 0, kd: null, hs: null, win: null });
+  });
+  it('no repite partidas compartidas y reintenta tras un fallo', async () => {
+    const matchDetails = vi.fn(async () => match(true));
+    const mmr = vi.fn(async () => ({ LatestCompetitiveUpdate: { TierAfterUpdate: 16 } }));
+    mmr.mockRejectedValueOnce(new HttpError(429, '', 'h'));
+    const loader = new StatsLoader({ mmr, matchDetails, history: async () => ({ History: [{ MatchID: 'm' }] }) } as unknown as RiotApi);
+    await expect(loader.load('a')).rejects.toMatchObject({ status: 429 });
+    const [a, b] = await Promise.all([loader.load('a'), loader.load('b')]);
+    expect(a).toMatchObject({ tier: 16, kd: 2 });
+    expect(b.win).toBe(0);
+    expect(matchDetails).toHaveBeenCalledTimes(1);
+  });
+});
