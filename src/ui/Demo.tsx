@@ -16,9 +16,9 @@ export function Demo({ onExit }: { onExit: () => void }) {
   }, []);
   return (
     <Tabs
-      exitLabel="Exit demo" onExit={onExit}
+      inMatch
       live={<Team match={DEMO_MATCH} stats={DEMO_STATS} content={content} />}
-      career={() => <CareerView career={demoCareer(queue)} content={content} queue={queue} onQueue={setQueue} />}
+      career={() => <CareerView career={demoCareer(queue)} content={content} queue={queue} onQueue={setQueue} name="You#LAN" exitLabel="Exit demo" onExit={onExit} />}
     />
   );
 }

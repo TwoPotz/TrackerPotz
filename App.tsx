@@ -1,9 +1,13 @@
+import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
+import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { createSession, type Session, type Tokens } from './src/riot/auth';
 import { Demo } from './src/ui/Demo';
+import { Home } from './src/ui/Home';
 import { Login } from './src/ui/Login';
 import { Main } from './src/ui/Main';
 import { C } from './src/ui/theme';
@@ -17,6 +21,7 @@ type Screen =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'home' });
+  const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
 
   const connect = async (tokens: Tokens) => {
     setScreen({ at: 'connecting' });
@@ -29,30 +34,19 @@ export default function App() {
   // Con la cookie de Riot aún válida, esta pantalla renueva el token sin pedir datos.
   const relogin = useCallback(() => setScreen({ at: 'login', logout: false }), []);
 
+  if (!fontsLoaded && !fontError) return <View style={s.fill} />;
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <SafeAreaView style={s.fill}>
-        {screen.at === 'home' && (
-          <View style={s.center}>
-            <Text style={s.title}>TrackerPotz</Text>
-            <Text style={s.text}>Your Valorant match, live.</Text>
-            {screen.error ? <Text style={s.error}>{screen.error}</Text> : null}
-            <Button primary label="Sign in with Riot" onPress={() => setScreen({ at: 'login', logout: false })} />
-            <Button label="View demo" onPress={() => setScreen({ at: 'demo' })} />
-            <Text style={s.warn}>
-              Unofficial app. It uses an API Riot doesn’t support, and your account could be penalized.
-            </Text>
-          </View>
+      <SafeAreaView style={s.fill} edges={['top', 'left', 'right']}>
+        {(screen.at === 'home' || screen.at === 'connecting') && (
+          <Home
+            error={screen.at === 'home' ? screen.error : undefined} connecting={screen.at === 'connecting'}
+            onSignIn={() => setScreen({ at: 'login', logout: false })} onDemo={() => setScreen({ at: 'demo' })}
+          />
         )}
         {screen.at === 'login' && (
           <Login logout={screen.logout} onTokens={connect} onCancel={() => setScreen({ at: 'home' })} />
-        )}
-        {screen.at === 'connecting' && (
-          <View style={s.center}>
-            <ActivityIndicator color={C.accent} />
-            <Text style={s.text}>Connecting to Riot…</Text>
-          </View>
         )}
         {screen.at === 'live' && (
           <Main
@@ -66,28 +60,4 @@ export default function App() {
   );
 }
 
-function Button({ label, onPress, primary }: { label: string; onPress: () => void; primary?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [s.button, primary && s.primary, pressed && s.pressed]}
-    >
-      <Text style={[s.buttonText, primary && s.primaryText]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: C.bg },
-  center: { flex: 1, alignItems: 'stretch', justifyContent: 'center', padding: 24, gap: 12 },
-  title: { color: C.text, fontSize: 34, fontWeight: '800', textAlign: 'center' },
-  text: { color: C.dim, fontSize: 16, textAlign: 'center', marginBottom: 16 },
-  error: { color: C.bad, textAlign: 'center', marginBottom: 8 },
-  warn: { color: C.dim, fontSize: 12, textAlign: 'center', marginTop: 16 },
-  button: { borderRadius: 12, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
-  primary: { backgroundColor: C.accent, borderColor: C.accent },
-  pressed: { opacity: 0.7 },
-  buttonText: { color: C.text, fontSize: 16, fontWeight: '600' },
-  primaryText: { color: C.onAccent },
-});
+const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: C.bg } });

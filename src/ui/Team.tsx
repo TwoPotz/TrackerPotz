@@ -3,25 +3,23 @@ import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
 import { RECENT_MATCHES, type Stats } from '../riot/stats';
 import { fmt, QUEUES } from './format';
-import { C } from './theme';
+import { Skeleton } from './motion';
+import { C, F } from './theme';
 
 export type StatsState = Record<string, Stats | 'error' | undefined>;
-
 
 /** Diez filas caben sin scroll; solo Deathmatch, con más jugadores, lo necesita. */
 const MAX_FIT = 10;
 
 export function Team({ match, stats, content }: { match: LiveMatch; stats: StatsState; content: Content }) {
-  const where = [content.maps[match.mapId], QUEUES[match.queue] ?? match.queue].filter(Boolean).join(' · ');
-  const fits = match.players.length <= MAX_FIT;
   const side = (enemy: boolean) => {
     const players = match.players.filter((p) => p.enemy === enemy);
     if (!players.length) return null;
     return (
       <>
         <View style={s.sideHead}>
-          <T style={[s.side, enemy && s.enemy]}>{enemy ? 'Enemy team' : 'Your team'}</T>
-          {['K/D', 'HS', 'Win'].map((l) => <T key={l} style={s.label}>{l}</T>)}
+          <T style={[s.side, enemy && s.enemy]}>{enemy ? 'ENEMY TEAM' : 'YOUR TEAM'}</T>
+          {['K/D', 'HS', 'WIN'].map((l) => <T key={l} style={s.label}>{l}</T>)}
         </View>
         {players.map((p) => <Row key={p.puuid} p={p} stats={stats[p.puuid]} content={content} />)}
       </>
@@ -29,18 +27,51 @@ export function Team({ match, stats, content }: { match: LiveMatch; stats: Stats
   };
   const body = (
     <>
-      <View style={s.title}>
-        <T style={s.phase}>{match.phase === 'pregame' ? 'Agent select' : 'In game'}</T>
-        <T style={s.where} numberOfLines={1}>{where}</T>
-      </View>
+      <MatchHeader match={match} stats={stats} content={content} />
       {side(false)}
       {side(true)}
       <T style={s.note}>Stats from the last {RECENT_MATCHES} competitive matches</T>
     </>
   );
-  return fits
+  return match.players.length <= MAX_FIT
     ? <View style={[s.list, s.fit]}>{body}</View>
     : <ScrollView contentContainerStyle={s.list}>{body}</ScrollView>;
+}
+
+function MatchHeader({ match, stats, content }: { match: LiveMatch; stats: StatsState; content: Content }) {
+  const map = content.maps[match.mapId];
+  const average = (enemy: boolean) => {
+    const kds = match.players.flatMap((p) => {
+      const r = stats[p.puuid];
+      return p.enemy === enemy && r && r !== 'error' && r.kd !== null ? [r.kd] : [];
+    });
+    return kds.length ? kds.reduce((a, b) => a + b, 0) / kds.length : null;
+  };
+  const ours = average(false);
+  const theirs = average(true);
+  return (
+    <View style={s.header}>
+      {map?.image ? <Image source={{ uri: map.image }} style={s.mapImage} resizeMode="cover" /> : null}
+      <View style={s.shade} />
+      <View style={s.who}>
+        <T style={s.map} numberOfLines={1}>{map?.name ?? 'Valorant'}</T>
+        <T style={s.phase} numberOfLines={1}>
+          {[match.phase === 'pregame' ? 'Agent select' : 'In game', QUEUES[match.queue] ?? match.queue].filter(Boolean).join(' · ')}
+        </T>
+      </View>
+      {ours !== null ? (
+        <View accessible accessibilityLabel={`Average K/D: your team ${fmt(ours, 2)}, enemy team ${fmt(theirs, 2)}`}>
+          <T style={s.avgLabel}>AVG K/D</T>
+          <View style={s.versus}>
+            <T style={[s.avg, { color: C.good }]}>{fmt(ours, 2)}</T>
+            {theirs !== null ? (
+              <><T style={s.vs}>vs</T><T style={[s.avg, { color: C.bad }]}>{fmt(theirs, 2)}</T></>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 /** Limita el tamaño de texto del sistema para que las diez filas sigan cabiendo. */
@@ -48,13 +79,17 @@ function T(props: TextProps) {
   return <Text maxFontSizeMultiplier={1.15} {...props} />;
 }
 
+const kdColor = (kd: number | null) =>
+  kd === null ? C.dim : kd >= 1.1 ? C.good : kd < 0.9 ? C.bad : C.text;
+
 function Row({ p, stats, content }: { p: Player; stats: StatsState[string]; content: Content }) {
   const agent = content.agents[p.agentId];
   const [name, tag] = (p.name ?? '').split('#');
   const loaded = stats && stats !== 'error' ? stats : null;
-  const tier = loaded ? content.tiers[loaded.tier ?? 0]?.name ?? 'Unranked' : null;
+  const tier = loaded ? content.tiers[loaded.tier ?? 0] : null;
   return (
     <View style={[s.row, p.isMe && s.mine]}>
+      <View style={[s.edge, { backgroundColor: p.enemy ? C.bad : C.good }]} />
       {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.who}>
         <T style={[s.name, p.hidden && s.dim]} numberOfLines={1}>
@@ -62,52 +97,69 @@ function Row({ p, stats, content }: { p: Player; stats: StatsState[string]; cont
           {tag ? <Text style={s.tag}> #{tag}</Text> : null}
         </T>
         <T style={s.agent} numberOfLines={1}>
-          {[agent?.name ?? 'Picking agent', tier].filter(Boolean).join(' · ')}
+          {[agent?.name ?? 'Picking agent', loaded ? tier?.name ?? 'Unranked' : null].filter(Boolean).join(' · ')}
         </T>
       </View>
+      {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : <View style={s.tier} />}
       {loaded ? (
-        <>
-          <Stat label="K/D" value={fmt(loaded.kd, 2)} />
+        <View style={s.stats}>
+          <Stat label="K/D" value={fmt(loaded.kd, 2)} color={kdColor(loaded.kd)} />
           <Stat label="HS" value={fmt(loaded.hs, 0, '%')} />
           <Stat label="Win" value={fmt(loaded.win, 0, '%')} />
-        </>
+        </View>
+      ) : stats === 'error' ? (
+        <T style={s.retry}>Retrying…</T>
       ) : (
-        <T style={s.pending}>{stats === 'error' ? 'Retrying…' : 'Loading…'}</T>
+        <View style={s.stats} accessible accessibilityLabel="Loading stats">
+          {[0, 1, 2].map((i) => <View key={i} style={s.cell}><Skeleton style={s.bone} /></View>)}
+        </View>
       )}
     </View>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return <T style={s.value} accessibilityLabel={`${label} ${value}`}>{value}</T>;
+function Stat({ label, value, color = C.text }: { label: string; value: string; color?: string }) {
+  return <T style={[s.value, { color }]} accessibilityLabel={`${label} ${value}`}>{value}</T>;
 }
 
-const COL = 46;
+const COL = 42;
 const s = StyleSheet.create({
-  list: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4, gap: 4 },
+  list: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 4, gap: 4 },
   fit: { flex: 1 },
-  title: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  phase: { color: C.text, fontSize: 20, fontWeight: '700' },
-  where: { color: C.dim, fontSize: 14, flex: 1 },
-  sideHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8, marginTop: 4 },
-  side: { color: C.good, fontSize: 14, fontWeight: '700', flex: 1 },
-  enemy: { color: C.bad },
-  label: { color: C.dim, fontSize: 12, width: COL, textAlign: 'center' },
-  row: {
-    flexGrow: 1, flexShrink: 1, flexBasis: 44, minHeight: 40, maxHeight: 64, flexDirection: 'row', alignItems: 'center',
-    gap: 8, paddingHorizontal: 7, backgroundColor: C.card, borderRadius: 8, borderWidth: 1, borderColor: C.card,
+  header: {
+    height: 58, borderRadius: 12, overflow: 'hidden', backgroundColor: C.card,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14,
   },
-  mine: { borderColor: C.good },
-  icon: { width: 36, height: 36, borderRadius: 6, backgroundColor: C.line },
+  mapImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(12,12,12,0.62)' },
+  map: { color: C.text, fontFamily: F.bold, fontSize: 25, lineHeight: 28 },
+  phase: { color: C.text, fontSize: 12, opacity: 0.85 },
+  avgLabel: { color: C.text, fontSize: 10, fontWeight: '700', textAlign: 'right', opacity: 0.85 },
+  versus: { flexDirection: 'row', alignItems: 'baseline', gap: 6, justifyContent: 'flex-end' },
+  avg: { fontFamily: F.bold, fontSize: 22, lineHeight: 26 },
+  vs: { color: C.text, fontSize: 12, opacity: 0.85 },
+  sideHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8, marginTop: 2 },
+  side: { color: C.good, fontFamily: F.bold, fontSize: 15, flex: 1 },
+  enemy: { color: C.bad },
+  label: { color: C.dim, fontSize: 11, fontWeight: '600', width: COL, textAlign: 'center' },
+  row: {
+    flexGrow: 1, flexShrink: 1, flexBasis: 40, minHeight: 38, maxHeight: 60, flexDirection: 'row', alignItems: 'center',
+    gap: 8, paddingLeft: 11, paddingRight: 7, backgroundColor: C.card, borderRadius: 9, borderWidth: 1,
+    borderColor: C.card, overflow: 'hidden',
+  },
+  mine: { backgroundColor: C.goodCard, borderColor: C.good },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
+  icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line },
   who: { flex: 1 },
   name: { color: C.text, fontSize: 15, fontWeight: '600' },
   tag: { color: C.dim, fontWeight: '400', fontSize: 12 },
   dim: { color: C.dim },
   agent: { color: C.dim, fontSize: 12 },
-  value: {
-    color: C.text, fontSize: 15, fontWeight: '700', width: COL, textAlign: 'center',
-    fontVariant: ['tabular-nums'], marginLeft: -8,
-  },
-  pending: { color: C.dim, fontSize: 12, width: COL * 3, textAlign: 'center' },
+  tier: { width: 24, height: 24 },
+  stats: { flexDirection: 'row' },
+  cell: { width: COL, alignItems: 'center' },
+  bone: { width: 28, height: 12 },
+  value: { fontFamily: F.semi, fontSize: 19, width: COL, textAlign: 'center' },
+  retry: { color: C.dim, fontSize: 12, width: COL * 3, textAlign: 'center' },
   note: { color: C.dim, fontSize: 11, textAlign: 'center' },
 });

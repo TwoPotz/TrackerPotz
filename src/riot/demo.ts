@@ -17,9 +17,9 @@ export const DEMO_MATCH: LiveMatch = {
 };
 export const DEMO_CONTENT: Content = {
   agents: Object.fromEntries(['Jett', 'Sova', 'Killjoy', 'Omen', 'Sage'].map((n) => [n.toLowerCase(), { name: n, icon: '' }])),
-  maps: { ascent: 'Ascent', bind: 'Bind', haven: 'Haven', split: 'Split' },
+  maps: Object.fromEntries(['Ascent', 'Bind', 'Haven', 'Split'].map((n) => [n.toLowerCase(), { name: n, image: '' }])),
   tiers: Object.fromEntries([[0, 'Unranked'], [13, 'Gold 2'], [16, 'Platinum 2'], [18, 'Diamond 1']]
-    .map(([t, name]) => [t, { name: String(name), icon: '' }])),
+    .map(([t, name]) => [t, { name: String(name), icon: '', color: '#98989d' }])),
   preAscendantSeasons: [],
 };
 export const DEMO_STATS: Record<string, Stats> = {
@@ -72,8 +72,12 @@ export function demoCareer(queue: CareerQueue): Career {
 /** Los datos de la demo son inventados, pero los iconos son los del juego. */
 export function withRealIcons(real: Content): Content {
   const icons = new Map(Object.values(real.agents).map((a) => [a.name, a.icon]));
+  const images = new Map(Object.values(real.maps).map((m) => [m.name, m.image]));
   return {
     ...DEMO_CONTENT,
+    maps: Object.fromEntries(
+      Object.entries(DEMO_CONTENT.maps).map(([id, m]) => [id, { ...m, image: images.get(m.name) ?? '' }]),
+    ),
     tiers: real.tiers,
     agents: Object.fromEntries(
       Object.entries(DEMO_CONTENT.agents).map(([id, a]) => [id, { ...a, icon: icons.get(a.name) ?? '' }]),

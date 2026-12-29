@@ -2,8 +2,8 @@ import { http } from './http';
 
 export type Content = {
   agents: Record<string, { name: string; icon: string }>;
-  maps: Record<string, string>;
-  tiers: Record<number, { name: string; icon: string }>;
+  maps: Record<string, { name: string; image: string }>;
+  tiers: Record<number, { name: string; icon: string; color: string }>;
   /** Temporadas con la numeración de rangos anterior a Ascendant. */
   preAscendantSeasons: string[];
 };
@@ -25,9 +25,9 @@ export async function loadContent(): Promise<Content> {
     .map((t: any) => t.uuid);
   return {
     agents: Object.fromEntries(agents.data.map((a: any) => [a.uuid, { name: a.displayName, icon: a.displayIcon }])),
-    maps: Object.fromEntries(maps.data.map((m: any) => [m.mapUrl, m.displayName])),
+    maps: Object.fromEntries(maps.data.map((m: any) => [m.mapUrl, { name: m.displayName, image: m.listViewIcon ?? '' }])),
     tiers: Object.fromEntries(tiers.data.at(-1).tiers.map((t: any) =>
-      [t.tier, { name: titleCase(t.tierName), icon: t.largeIcon ?? '' }])),
+      [t.tier, { name: titleCase(t.tierName), icon: t.largeIcon ?? '', color: `#${String(t.color).slice(0, 6)}` }])),
     preAscendantSeasons: seasons.data
       .filter((x: any) => oldTables.includes(x.competitiveTiersUuid))
       .map((x: any) => x.seasonUuid),

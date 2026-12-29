@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSession, parseRedirect, shardFor } from '../src/riot/auth';
 import { riotApi, type RiotApi } from '../src/riot/api';
 import { http, HttpError } from '../src/riot/http';
-import { fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
+import { breakdown, fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
 import { computeStats, StatsLoader } from '../src/riot/stats';
 
@@ -172,6 +172,11 @@ describe('career', () => {
     const now = 1e12, day = 864e5;
     const m = (d: number, rr: number) => ({ MatchStartTime: now - d * day, RankedRatingEarned: rr, TierAfterUpdate: 12, RankedRatingAfterUpdate: 40 });
     expect(toRank({ Matches: [m(1, 20), m(6, -5), m(8, 30)] }, null, [], now).week).toEqual({ rr: 15, games: 2 });
+  });
+  it('agrupa por agente, ordena por partidas y omite Deathmatch', () => {
+    const g = (agentId: string, result: CareerMatch['result'], kills: number) => ({ agentId, result, kills, deaths: 10 }) as CareerMatch;
+    expect(breakdown([g('x', 'win', 5), g('y', 'win', 20), g('y', 'loss', 10), g('z', null, 40)], 'agentId')).toEqual([
+      { id: 'y', games: 2, win: 50, kd: 1.5 }, { id: 'x', games: 1, win: 100, kd: 0.5 }]);
   });
   it('calcula racha, mejor mapa y tendencia sin Deathmatch', () => {
     const g = (result: CareerMatch['result'], mapId: string, hs: number) => ({ result, mapId, hs }) as CareerMatch;

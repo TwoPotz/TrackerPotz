@@ -119,6 +119,25 @@ export function toInsights(matches: CareerMatch[]): Insights {
   };
 }
 
+export type Breakdown = { id: string; games: number; win: number; kd: number };
+
+/** Lo más jugado por agente o mapa, sin contar Deathmatch. */
+export function breakdown(matches: CareerMatch[], by: 'agentId' | 'mapId', limit = 3): Breakdown[] {
+  const groups = new Map<string, CareerMatch[]>();
+  for (const m of matches) {
+    if (m.result) groups.set(m[by], [...(groups.get(m[by]) ?? []), m]);
+  }
+  return [...groups]
+    .map(([id, ms]) => ({
+      id,
+      games: ms.length,
+      win: (100 * ms.filter((m) => m.result === 'win').length) / ms.length,
+      kd: ms.reduce((n, m) => n + m.kills, 0) / Math.max(1, ms.reduce((n, m) => n + m.deaths, 0)),
+    }))
+    .sort((a, b) => b.games - a.games || b.win - a.win)
+    .slice(0, limit);
+}
+
 /** Llama a onUpdate tras cada partida para que la vista se vaya llenando; si devuelve false, se detiene. */
 export async function fetchCareer(
   api: RiotApi, loader: StatsLoader, me: string, queue: CareerQueue,

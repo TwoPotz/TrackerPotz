@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RiotApi } from '../riot/api';
-import { fetchCareer, type Career as CareerData, type CareerMatch, type CareerQueue, type Rank } from '../riot/career';
+import { breakdown, fetchCareer, type Breakdown, type Career as CareerData, type CareerMatch, type CareerQueue, type Rank } from '../riot/career';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
 import type { StatsLoader } from '../riot/stats';
 import { AcsChart } from './AcsChart';
+import { ExitIcon } from './icons';
+import { Skeleton } from './motion';
 import { ago, fmt, QUEUES, signed } from './format';
-import { C } from './theme';
+import { C, F } from './theme';
 
 type Props = {
   api: RiotApi; loader: StatsLoader; me: string; content: Content; active: boolean; onExpired: () => void;
-};
+} & HeaderProps;
+type HeaderProps = { name: string; exitLabel: string; onExit: () => void };
 
 /** Se actualiza al abrir la pestaña o cambiar de modo; las partidas ya vistas salen de la caché. */
-export function Career({ api, loader, me, content, active, onExpired }: Props) {
+export function Career({ api, loader, me, content, active, onExpired, ...header }: Props) {
   const [queue, setQueue] = useState<CareerQueue>('competitive');
   const [byQueue, setByQueue] = useState<Partial<Record<CareerQueue, CareerData>>>({});
   const [loading, setLoading] = useState(false);
@@ -58,7 +61,7 @@ export function Career({ api, loader, me, content, active, onExpired }: Props) {
   return (
     <CareerView
       career={byQueue[queue] ?? null} content={content} queue={queue} onQueue={setQueue}
-      loading={loading} error={error} onRefresh={load}
+      loading={loading} error={error} onRefresh={load} {...header}
     />
   );
 }
@@ -70,14 +73,26 @@ const FILTERS: [CareerQueue, string][] = [
 type ViewProps = {
   career: CareerData | null; content: Content; queue: CareerQueue; onQueue: (q: CareerQueue) => void;
   loading?: boolean; error?: string | null; onRefresh?: () => void;
-};
+} & HeaderProps;
 
-export function CareerView({ career, content, queue, onQueue, loading = false, error, onRefresh }: ViewProps) {
+export function CareerView({
+  career, content, queue, onQueue, loading = false, error, onRefresh, name, exitLabel, onExit,
+}: ViewProps) {
+  const [player, tag] = name.split('#');
   return (
     <ScrollView
       contentContainerStyle={s.page}
       refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={C.dim} /> : undefined}
     >
+      <View style={s.header}>
+        <Text style={s.player} numberOfLines={1}>
+          {player || 'Career'}{tag ? <Text style={s.tag}> #{tag}</Text> : null}
+        </Text>
+        <Pressable onPress={onExit} hitSlop={8} style={s.exit} accessibilityRole="button">
+          <Text style={s.sub}>{exitLabel}</Text>
+          <ExitIcon color={C.dim} size={16} />
+        </Pressable>
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         {FILTERS.map(([id, label]) => (
           <Pressable
@@ -90,8 +105,19 @@ export function CareerView({ career, content, queue, onQueue, loading = false, e
       </ScrollView>
       {error ? <Text style={s.error}>{error}. Pull down to retry.</Text> : null}
       {career ? <Body career={career} content={content} loading={loading} /> : null}
-      {loading ? <ActivityIndicator color={C.accent} style={s.spinner} /> : null}
+      {loading && career?.matches.length ? <ActivityIndicator color={C.accent} style={s.spinner} /> : null}
+      {loading && !career?.matches.length ? <Placeholder card={!career} /> : null}
     </ScrollView>
+  );
+}
+
+function Placeholder({ card }: { card: boolean }) {
+  return (
+    <View style={s.placeholder} accessible accessibilityLabel="Loading career">
+      {card ? <Skeleton style={s.boneCard} /> : null}
+      <View style={s.tiles}>{[0, 1, 2].map((i) => <Skeleton key={i} style={s.boneTile} />)}</View>
+      <View style={s.tiles}>{[0, 1].map((i) => <Skeleton key={i} style={s.boneTile} />)}</View>
+    </View>
   );
 }
 
@@ -99,7 +125,7 @@ function Body({ career, content, loading }: { career: CareerData; content: Conte
   const { rank, totals: t, insights: i, matches } = career;
   const played = matches.filter((m) => m.result);
   const form = played.flatMap((m) =>
-    m.acs === null ? [] : [{ label: content.maps[m.mapId] ?? 'Game', acs: m.acs }]).reverse();
+    m.acs === null ? [] : [{ label: content.maps[m.mapId]?.name ?? 'Game', acs: m.acs }]).reverse();
   const tone = (n: number) => (n > 0 ? C.good : n < 0 ? C.bad : C.text);
   return (
     <>
@@ -125,7 +151,8 @@ function Body({ career, content, loading }: { career: CareerData; content: Conte
           </View>
           <View style={s.tiles}>
             <Tile
-              label="BEST MAP" value={i.bestMap ? content.maps[i.bestMap.mapId] ?? 'Unknown' : '—'}
+              label="BEST MAP" value={i.bestMap ? content.maps[i.bestMap.mapId]?.name ?? 'Unknown' : '—'}
+              image={i.bestMap ? content.maps[i.bestMap.mapId]?.image : undefined}
               sub={i.bestMap ? `${i.bestMap.win.toFixed(0)}% · ${i.bestMap.games} games` : 'Not enough games'}
             />
             <Tile
@@ -134,6 +161,10 @@ function Body({ career, content, loading }: { career: CareerData; content: Conte
             />
           </View>
           {form.length > 1 ? <AcsChart points={form} /> : null}
+          <Heading>TOP AGENTS</Heading>
+          <Ranking items={breakdown(matches, 'agentId')} look={(id) => ({ name: content.agents[id]?.name, image: content.agents[id]?.icon })} />
+          <Heading>TOP MAPS</Heading>
+          <Ranking items={breakdown(matches, 'mapId')} look={(id) => content.maps[id]} />
         </>
       ) : null}
       {matches.length ? <Heading>RECENT MATCHES</Heading> : null}
@@ -152,27 +183,33 @@ function RankCard({ rank, content }: { rank: Rank; content: Content }) {
   const tier = content.tiers[rank.tier ?? 0];
   const peak = rank.peak ? content.tiers[rank.peak]?.name : null;
   const rr = rank.tier ? rank.rr : null;
+  // La tarjeta toma el color oficial del rango.
+  const color = rank.tier ? tier?.color ?? C.dim : C.dim;
   return (
-    <View style={s.rank}>
+    <View style={[s.rank, { borderColor: color }]}>
+      <View style={[s.tint, { backgroundColor: color }]} />
       {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.rankIcon} resizeMode="contain" /> : <View style={s.rankIcon} />}
       <View style={s.fill}>
         <Text style={s.label}>CURRENT RATING</Text>
         <Text style={s.tier}>{(tier?.name ?? 'Unranked').toUpperCase()}</Text>
         <View style={s.rrLine}>
-          {rr !== null ? <Text style={s.rr}>{rr} RR</Text> : null}
+          {rr !== null ? <Text style={[s.rr, { color }]}>{rr} RR</Text> : null}
           {peak ? <Text style={s.sub}>Peak {peak}</Text> : null}
         </View>
         {rr !== null ? (
-          <View style={s.track}><View style={[s.bar, { width: `${Math.max(0, Math.min(100, rr))}%` }]} /></View>
+          <View style={s.track}><View style={[s.bar, { width: `${Math.max(0, Math.min(100, rr))}%`, backgroundColor: color }]} /></View>
         ) : null}
       </View>
     </View>
   );
 }
 
-function Tile({ label, value, sub, color = C.text }: { label: string; value: string; sub: string; color?: string }) {
+type TileProps = { label: string; value: string; sub: string; color?: string; image?: string };
+
+function Tile({ label, value, sub, color = C.text, image }: TileProps) {
   return (
     <View style={s.tile} accessible accessibilityLabel={`${label}: ${value}, ${sub}`}>
+      {image ? <><Image source={{ uri: image }} style={s.tileImage} resizeMode="cover" /><View style={s.shade} /></> : null}
       <Text style={s.label} numberOfLines={1}>{label}</Text>
       <Text style={[s.value, { color }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       <Text style={s.sub} numberOfLines={1} adjustsFontSizeToFit>{sub}</Text>
@@ -184,6 +221,35 @@ function Heading({ children }: { children: string }) {
   return <View style={s.heading}><View style={s.tick} /><Text style={s.headingText}>{children}</Text></View>;
 }
 
+type Look = (id: string) => { name?: string; image?: string } | undefined;
+
+function Ranking({ items, look }: { items: Breakdown[]; look: Look }) {
+  return (
+    <View style={s.ranking}>
+      {items.map((x) => {
+        const { name = 'Unknown', image } = look(x.id) ?? {};
+        return (
+          <View
+            key={x.id} style={s.rankingRow} accessible
+            accessibilityLabel={`${name}: ${games(x.games)}, K/D ${fmt(x.kd, 2)}, win rate ${fmt(x.win, 0, '%')}`}
+          >
+            {image ? <Image source={{ uri: image }} style={s.icon} /> : <View style={s.icon} />}
+            <View style={s.fill}>
+              <View style={s.rankingText}>
+                <Text style={[s.map, s.fill]} numberOfLines={1}>{name}</Text>
+                <Text style={s.sub}>{games(x.games)} · {fmt(x.kd, 2)} K/D</Text>
+                <Text style={s.percent}>{fmt(x.win, 0, '%')}</Text>
+              </View>
+              <View style={s.track}><View style={[s.bar, { width: `${x.win}%`, backgroundColor: x.win >= 50 ? C.good : C.bad }]} /></View>
+            </View>
+          </View>
+        );
+      })}
+      <Text style={s.sub}>Bars show win rate</Text>
+    </View>
+  );
+}
+
 const RESULTS = { win: 'Win', loss: 'Loss', draw: 'Draw' };
 
 function Row({ m, content }: { m: CareerMatch; content: Content }) {
@@ -191,9 +257,10 @@ function Row({ m, content }: { m: CareerMatch; content: Content }) {
   const color = m.result === 'win' ? C.good : m.result === 'loss' ? C.bad : C.dim;
   return (
     <View style={s.row}>
+      <View style={[s.edge, { backgroundColor: color }]} />
       {icon ? <Image source={{ uri: icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.fill}>
-        <Text style={s.map} numberOfLines={1}>{content.maps[m.mapId] ?? 'Unknown map'}</Text>
+        <Text style={s.map} numberOfLines={1}>{content.maps[m.mapId]?.name ?? 'Unknown map'}</Text>
         <Text style={s.sub} numberOfLines={1}>{[QUEUES[m.queue] ?? m.queue, ago(m.startedAt)].filter(Boolean).join(' · ')}</Text>
       </View>
       <View style={s.right}>
@@ -210,35 +277,50 @@ function Row({ m, content }: { m: CareerMatch; content: Content }) {
 
 const card = { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line };
 const s = StyleSheet.create({
-  page: { padding: 14, gap: 12 },
+  page: { padding: 14, paddingTop: 6, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  player: { flex: 1, color: C.text, fontFamily: F.bold, fontSize: 30 },
+  tag: { color: C.dim, fontFamily: F.semi, fontSize: 20 },
+  exit: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  placeholder: { gap: 12 },
+  boneCard: { height: 116, borderRadius: 18 },
+  boneTile: { flex: 1, height: 88, borderRadius: 18 },
   fill: { flex: 1 },
   chips: { gap: 8 },
   chip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: C.line },
   chipOn: { backgroundColor: C.accent, borderColor: C.accent },
   chipText: { color: C.dim, fontSize: 13, fontWeight: '600' },
   chipTextOn: { color: C.onAccent },
-  rank: { ...card, backgroundColor: C.goodCard, borderColor: C.good, flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18 },
+  rank: { ...card, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18 },
+  tint: { ...StyleSheet.absoluteFill, opacity: 0.13 },
   rankIcon: { width: 72, height: 72 },
-  tier: { color: C.text, fontSize: 22, fontWeight: '800', letterSpacing: 1 },
-  rrLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 6 },
-  rr: { color: C.good, fontSize: 17, fontWeight: '700' },
+  tier: { color: C.text, fontFamily: F.bold, fontSize: 32, lineHeight: 36 },
+  rrLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  rr: { fontFamily: F.bold, fontSize: 21 },
   track: { height: 6, borderRadius: 3, backgroundColor: C.line, marginTop: 8, overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: C.good },
+  bar: { height: 6, borderRadius: 3 },
   tiles: { flexDirection: 'row', gap: 10 },
-  tile: { ...card, flex: 1, padding: 13, gap: 4 },
+  tile: { ...card, flex: 1, padding: 13, gap: 2, overflow: 'hidden' },
+  tileImage: { ...StyleSheet.absoluteFill, width: '150%', height: '150%' },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(12,12,12,0.66)' },
   label: { color: C.text, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
-  value: { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  value: { fontFamily: F.bold, fontSize: 28, lineHeight: 32 },
   sub: { color: C.dim, fontSize: 12 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   tick: { width: 4, height: 16, borderRadius: 2, backgroundColor: C.accent },
-  headingText: { color: C.text, fontSize: 14, fontWeight: '700', letterSpacing: 1.5 },
-  row: { ...card, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10 },
+  headingText: { color: C.text, fontFamily: F.bold, fontSize: 19 },
+  ranking: { ...card, padding: 14, gap: 14 },
+  rankingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rankingText: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  percent: { color: C.text, fontFamily: F.bold, fontSize: 19, width: 44, textAlign: 'right' },
+  row: { ...card, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, paddingLeft: 14, overflow: 'hidden' },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   icon: { width: 36, height: 36, borderRadius: 8, backgroundColor: C.line },
   map: { color: C.text, fontSize: 15, fontWeight: '600' },
   right: { alignItems: 'flex-end' },
-  kda: { color: C.text, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  kda: { color: C.text, fontFamily: F.semi, fontSize: 19 },
   result: { width: 86, alignItems: 'flex-end' },
-  score: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  score: { fontFamily: F.bold, fontSize: 18 },
   note: { color: C.dim, fontSize: 12, textAlign: 'center' },
   error: { color: C.text, backgroundColor: C.errorBg, padding: 10, borderRadius: 8, textAlign: 'center' },
   spinner: { marginVertical: 16 },
