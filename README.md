@@ -28,7 +28,7 @@ Reglas del proyecto:
 ## Pestañas
 
 - **Live game:** los dos equipos de la partida en curso.
-- **Career:** rango, máximo histórico, K/D, victorias, HS%, racha, agentes y mapas más jugados, y ACS de tus últimas 20 partidas, filtradas por modo. Deathmatch no cuenta en los promedios.
+- **Career:** rango, máximo histórico, K/D, victorias, HS%, racha, agentes y mapas más jugados, y ACS de tus últimas 20 partidas, filtradas por modo. Toca una partida para ver su marcador, sin nombres de jugadores. Deathmatch no cuenta en los promedios.
 
 ## Desarrollo
 

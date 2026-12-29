@@ -4,6 +4,7 @@ import { riotApi, type RiotApi } from '../src/riot/api';
 import { http, HttpError } from '../src/riot/http';
 import { breakdown, fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
+import { toScoreboard } from '../src/riot/scoreboard';
 import { computeStats, StatsLoader } from '../src/riot/stats';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -185,5 +186,33 @@ describe('career', () => {
     expect(i.bestMap).toEqual({ mapId: 'a', win: 100, games: 2 });
     expect(i.hsTrend).toEqual({ delta: 8, games: 2 });
     expect(toInsights([])).toEqual({ streak: null, bestMap: null, hsTrend: null });
+  });
+});
+
+describe('marcador', () => {
+  const p = (subject: string, teamId: string, score: number) => ({
+    subject, teamId, characterId: 'AG', competitiveTier: 12, gameName: 'secreto', stats: { kills: 1, deaths: 1, assists: 1, score, roundsPlayed: 2 },
+  });
+  const d = (queueID: string) => ({
+    matchInfo: { queueID, gameLengthMillis: 1_800_000 },
+    players: [p('rival', 'Red', 900), p('me', 'Blue', 400), p('amigo', 'Blue', 600)],
+    teams: [],
+    roundResults: ['Blue', 'Red'].map((winningTeam) => ({
+      winningTeam, playerStats: [{ subject: 'me', damage: [{ damage: 150, headshots: 1, bodyshots: 1, legshots: 0 }] }],
+    })),
+  });
+  it('pone mi equipo primero, ordena por puntuación y no expone identidades', () => {
+    const s = toScoreboard(d('competitive'), 'me');
+    expect(s.groups.map((g) => [g.side, g.rows.map((r) => r.acs)])).toEqual([['us', [300, 200]], ['them', [450]]]);
+    expect(s.groups[0].rows[1]).toMatchObject({ isMe: true, adr: 150, hs: 50 });
+    expect(s.rounds).toEqual(['us', 'them']);
+    expect(s.minutes).toBe(30);
+    expect(JSON.stringify(s)).not.toMatch(/secreto|rival|amigo/);
+  });
+  it('junta a todos en Deathmatch', () => {
+    const s = toScoreboard(d('deathmatch'), 'me');
+    expect(s.groups).toHaveLength(1);
+    expect(s.groups[0].rows).toHaveLength(3);
+    expect(s.rounds).toEqual([]);
   });
 });

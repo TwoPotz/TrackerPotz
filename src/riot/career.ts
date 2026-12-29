@@ -1,4 +1,5 @@
 import type { RiotApi } from './api';
+import { toScoreboard, type Scoreboard } from './scoreboard';
 import { computeStats, rethrowUnless404, type StatsLoader } from './stats';
 
 /** Una sola página del historial de Riot. */
@@ -26,6 +27,7 @@ export type CareerMatch = {
   acs: number | null;
   /** RR ganados o perdidos; null si no es competitiva. */
   rr: number | null;
+  scoreboard: Scoreboard;
 };
 export type Rank = { tier: number | null; rr: number | null; peak: number | null; week: { rr: number; games: number } };
 export type Totals = { kills: number; deaths: number; wins: number; losses: number; kd: number | null; hs: number | null; win: number | null };
@@ -57,6 +59,7 @@ export function toCareerMatch(id: string, d: any, me: string, rr: number | null)
     assists: p.stats.assists,
     hs: computeStats([d], me).hs,
     acs: p.stats.roundsPlayed ? p.stats.score / p.stats.roundsPlayed : null,
+    scoreboard: toScoreboard(d, me),
   };
 }
 

@@ -1,4 +1,5 @@
 import { toInsights, type Career, type CareerMatch, type CareerQueue } from './career';
+import type { ScoreRow, Scoreboard } from './scoreboard';
 import type { Content } from './content';
 import type { LiveMatch } from './live';
 import type { Stats } from './stats';
@@ -35,13 +36,36 @@ export const DEMO_STATS: Record<string, Stats> = {
   e: { tier: 0, matches: 0, kd: null, hs: null, win: null },
 };
 
+function demoScoreboard(m: Omit<CareerMatch, 'scoreboard'>): Scoreboard {
+  const line = (key: string, agentId: string, tier: number, kills: number, deaths: number, acs: number): ScoreRow =>
+    ({ key, agentId, tier, kills, deaths, assists: 5, acs, adr: acs * 0.65, hs: 14 + (acs % 13), isMe: false });
+  const me: ScoreRow = { ...line('me', m.agentId, 16, m.kills, m.deaths, m.acs ?? 210), assists: m.assists, hs: m.hs, isMe: true };
+  const others = ['sova', 'killjoy', 'omen', 'sage', 'jett'].filter((a) => a !== m.agentId).slice(0, 4);
+  const byAcs = (rows: ScoreRow[]) => rows.sort((a, b) => (b.acs ?? 0) - (a.acs ?? 0));
+  const us = byAcs([me, ...others.map((a, i) => line(a, a, [13, 18, 16, 0][i], 18 - i * 3, 14 + i, 240 - i * 31))]);
+  const them = byAcs(['jett', 'sova', 'omen', 'sage', 'killjoy'].map((a, i) => line(`e${a}`, a, [16, 13, 18, 16, 13][i], 21 - i * 3, 15 + i, 251 - i * 27)));
+  if (!m.result) return { minutes: 9, groups: [{ side: 'all', rows: byAcs([...us, ...them]) }], rounds: [] };
+  let [ours, theirs] = m.score.split('–').map(Number);
+  const rounds: Scoreboard['rounds'] = [];
+  // Reparte las rondas de forma alterna; la última es del ganador.
+  while (ours + theirs > 0) {
+    const mine = ours >= theirs;
+    rounds.unshift(mine ? 'us' : 'them');
+    if (mine) ours--; else theirs--;
+  }
+  return { minutes: 34, groups: [{ side: 'us', rows: us }, { side: 'them', rows: them }], rounds };
+}
+
 const played = (
   id: string, mapId: string, agentId: string, queue: string, result: CareerMatch['result'], score: string,
   [kills, deaths, assists]: number[], hs: number, acs: number, rr: number | null, hoursAgo: number,
-): CareerMatch => ({
-  id, mapId, agentId, queue, result, score, kills, deaths, assists, hs, acs: acs || null, rr,
-  startedAt: Date.now() - hoursAgo * 3_600_000,
-});
+): CareerMatch => {
+  const match = {
+    id, mapId, agentId, queue, result, score, kills, deaths, assists, hs, acs: acs || null, rr,
+    startedAt: Date.now() - hoursAgo * 3_600_000,
+  };
+  return { ...match, scoreboard: demoScoreboard(match) };
+};
 const DEMO_MATCHES = [
   played('1', 'ascent', 'jett', 'competitive', 'win', '13–9', [22, 15, 4], 27, 262, 21, 2),
   played('2', 'ascent', 'jett', 'competitive', 'win', '13–11', [21, 18, 6], 26, 231, 18, 3),

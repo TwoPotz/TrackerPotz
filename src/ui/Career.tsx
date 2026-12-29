@@ -6,6 +6,7 @@ import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
 import type { StatsLoader } from '../riot/stats';
 import { AcsChart } from './AcsChart';
+import { MatchSheet } from './MatchSheet';
 import { ExitIcon } from './icons';
 import { Skeleton } from './motion';
 import { ago, fmt, QUEUES, signed } from './format';
@@ -123,6 +124,7 @@ function Placeholder({ card }: { card: boolean }) {
 
 function Body({ career, content, loading }: { career: CareerData; content: Content; loading: boolean }) {
   const { rank, totals: t, insights: i, matches } = career;
+  const [open, setOpen] = useState<CareerMatch | null>(null);
   const played = matches.filter((m) => m.result);
   const form = played.flatMap((m) =>
     m.acs === null ? [] : [{ label: content.maps[m.mapId]?.name ?? 'Game', acs: m.acs }]).reverse();
@@ -168,9 +170,10 @@ function Body({ career, content, loading }: { career: CareerData; content: Conte
         </>
       ) : null}
       {matches.length ? <Heading>RECENT MATCHES</Heading> : null}
-      {matches.map((m) => <Row key={m.id} m={m} content={content} />)}
+      {matches.map((m) => <Row key={m.id} m={m} content={content} onPress={() => setOpen(m)} />)}
       {!loading && !matches.length ? <Text style={s.note}>No recent matches in this mode</Text> : null}
       {matches.length > played.length ? <Text style={s.note}>Deathmatch isn’t counted in the stats above</Text> : null}
+      <MatchSheet match={open} content={content} onClose={() => setOpen(null)} />
     </>
   );
 }
@@ -252,11 +255,14 @@ function Ranking({ items, look }: { items: Breakdown[]; look: Look }) {
 
 const RESULTS = { win: 'Win', loss: 'Loss', draw: 'Draw' };
 
-function Row({ m, content }: { m: CareerMatch; content: Content }) {
+function Row({ m, content, onPress }: { m: CareerMatch; content: Content; onPress: () => void }) {
   const icon = content.agents[m.agentId]?.icon;
   const color = m.result === 'win' ? C.good : m.result === 'loss' ? C.bad : C.dim;
   return (
-    <View style={s.row}>
+    <Pressable
+      onPress={onPress} style={({ pressed }) => [s.row, pressed && s.pressed]}
+      accessibilityRole="button" accessibilityHint="Shows the scoreboard"
+    >
       <View style={[s.edge, { backgroundColor: color }]} />
       {icon ? <Image source={{ uri: icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.fill}>
@@ -271,7 +277,8 @@ function Row({ m, content }: { m: CareerMatch; content: Content }) {
         <Text style={[s.score, { color }]}>{m.result ? `${RESULTS[m.result]} ${m.score}` : '—'}</Text>
         {m.rr !== null ? <Text style={s.sub}>{signed(m.rr, 0)} RR</Text> : null}
       </View>
-    </View>
+      <Text style={s.chevron}>›</Text>
+    </Pressable>
   );
 }
 
@@ -314,12 +321,14 @@ const s = StyleSheet.create({
   rankingText: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   percent: { color: C.text, fontFamily: F.bold, fontSize: 19, width: 44, textAlign: 'right' },
   row: { ...card, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, paddingLeft: 14, overflow: 'hidden' },
+  pressed: { opacity: 0.7 },
+  chevron: { color: C.dim, fontSize: 20 },
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   icon: { width: 36, height: 36, borderRadius: 8, backgroundColor: C.line },
   map: { color: C.text, fontSize: 15, fontWeight: '600' },
   right: { alignItems: 'flex-end' },
   kda: { color: C.text, fontFamily: F.semi, fontSize: 19 },
-  result: { width: 86, alignItems: 'flex-end' },
+  result: { width: 80, alignItems: 'flex-end' },
   score: { fontFamily: F.bold, fontSize: 18 },
   note: { color: C.dim, fontSize: 12, textAlign: 'center' },
   error: { color: C.text, backgroundColor: C.errorBg, padding: 10, borderRadius: 8, textAlign: 'center' },

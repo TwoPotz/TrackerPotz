@@ -76,21 +76,23 @@ export class StatsLoader {
   }
 }
 
-/** Conserva solo lo que usan computeStats y Career; el resto ocuparía memoria sin motivo. */
+/** Conserva solo lo que usan computeStats, Career y el marcador; el resto ocuparía memoria sin motivo. */
 function slim(d: any) {
   return {
     matchInfo: d.matchInfo && {
       mapId: d.matchInfo.mapId, queueID: d.matchInfo.queueID, gameStartMillis: d.matchInfo.gameStartMillis,
+      gameLengthMillis: d.matchInfo.gameLengthMillis,
     },
     teams: d.teams?.map((t: any) => ({
       teamId: t.teamId, won: t.won, roundsWon: t.roundsWon, numPoints: t.numPoints,
     })),
     players: d.players?.map((p: any) => ({
-      subject: p.subject, teamId: p.teamId, characterId: p.characterId,
+      subject: p.subject, teamId: p.teamId, characterId: p.characterId, competitiveTier: p.competitiveTier,
       stats: p.stats && { kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists,
         score: p.stats.score, roundsPlayed: p.stats.roundsPlayed },
     })),
     roundResults: d.roundResults?.map((r: any) => ({
+      winningTeam: r.winningTeam,
       playerStats: r.playerStats?.map((s: any) => ({ subject: s.subject, damage: s.damage })),
     })),
   };
