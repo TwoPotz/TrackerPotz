@@ -3,10 +3,9 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { createSession, type Session, type Tokens } from './src/riot/auth';
-import { DEMO_CONTENT, DEMO_MATCH, DEMO_STATS } from './src/riot/demo';
+import { Demo } from './src/ui/Demo';
 import { Live } from './src/ui/Live';
 import { Login } from './src/ui/Login';
-import { Team } from './src/ui/Team';
 import { C } from './src/ui/theme';
 
 type Screen =
@@ -64,7 +63,7 @@ export default function App() {
         {screen.at === 'demo' && (
           <>
             <Top label="Exit demo" onPress={() => setScreen({ at: 'home' })} />
-            <Team match={DEMO_MATCH} stats={DEMO_STATS} content={DEMO_CONTENT} />
+            <Demo />
           </>
         )}
       </SafeAreaView>

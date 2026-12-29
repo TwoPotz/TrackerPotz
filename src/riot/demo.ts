@@ -31,3 +31,14 @@ export const DEMO_STATS: Record<string, Stats> = {
   j: { tier: 13, matches: 5, kd: 0.97, hs: 21, win: 60 },
   e: { tier: 0, matches: 0, kd: null, hs: null, win: null },
 };
+
+/** Los datos de la demo son inventados, pero los iconos son los del juego. */
+export function withRealIcons(real: Content): Content {
+  const icons = new Map(Object.values(real.agents).map((a) => [a.name, a.icon]));
+  return {
+    ...DEMO_CONTENT,
+    agents: Object.fromEntries(
+      Object.entries(DEMO_CONTENT.agents).map(([id, a]) => [id, { ...a, icon: icons.get(a.name) ?? '' }]),
+    ),
+  };
+}
