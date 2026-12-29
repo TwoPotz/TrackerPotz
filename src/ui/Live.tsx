@@ -90,5 +90,5 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
   title: { color: C.text, fontSize: 20, fontWeight: '700' },
   text: { color: C.dim, fontSize: 15, textAlign: 'center' },
-  error: { color: C.text, backgroundColor: '#5a2329', padding: 10, textAlign: 'center' },
+  error: { color: C.text, backgroundColor: C.errorBg, padding: 10, textAlign: 'center' },
 });

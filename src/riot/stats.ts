@@ -87,7 +87,8 @@ function slim(d: any) {
     })),
     players: d.players?.map((p: any) => ({
       subject: p.subject, teamId: p.teamId, characterId: p.characterId,
-      stats: p.stats && { kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists },
+      stats: p.stats && { kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists,
+        score: p.stats.score, roundsPlayed: p.stats.roundsPlayed },
     })),
     roundResults: d.roundResults?.map((r: any) => ({
       playerStats: r.playerStats?.map((s: any) => ({ subject: s.subject, damage: s.damage })),

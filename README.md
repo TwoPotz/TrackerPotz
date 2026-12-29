@@ -1,6 +1,6 @@
 # TrackerPotz
 
-App de iPhone que muestra a los jugadores de tu partida de Valorant, aliados y enemigos: nombre, agente, rango, K/D, HS% y victorias. También muestra tu carrera: rango, promedios y últimas 10 partidas. No ejecuta nada en el PC.
+App de iPhone que muestra a los jugadores de tu partida de Valorant, aliados y enemigos: nombre, agente, rango, K/D, HS% y victorias. También muestra tu carrera: rango, promedios, insights y últimas partidas. No ejecuta nada en el PC.
 
 > **Riesgo:** usa la API interna de Riot, que no tiene soporte oficial, con tu sesión real. Riot puede sancionar la cuenta. Prueba con una secundaria.
 
@@ -28,7 +28,7 @@ Reglas del proyecto:
 ## Pestañas
 
 - **Live game:** los dos equipos de la partida en curso.
-- **Career:** tus últimas 10 partidas de cualquier modo. Deathmatch no cuenta en los promedios.
+- **Career:** rango, máximo histórico, K/D, victorias, HS%, racha, mejor mapa y ACS de tus últimas 20 partidas, filtradas por modo. Deathmatch no cuenta en los promedios.
 
 ## Desarrollo
 

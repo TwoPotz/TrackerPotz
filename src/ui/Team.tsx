@@ -52,7 +52,7 @@ function Row({ p, stats, content }: { p: Player; stats: StatsState[string]; cont
   const agent = content.agents[p.agentId];
   const [name, tag] = (p.name ?? '').split('#');
   const loaded = stats && stats !== 'error' ? stats : null;
-  const tier = loaded ? content.tiers[loaded.tier ?? 0] ?? 'Unranked' : null;
+  const tier = loaded ? content.tiers[loaded.tier ?? 0]?.name ?? 'Unranked' : null;
   return (
     <View style={[s.row, p.isMe && s.mine]}>
       {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
@@ -90,14 +90,14 @@ const s = StyleSheet.create({
   phase: { color: C.text, fontSize: 20, fontWeight: '700' },
   where: { color: C.dim, fontSize: 14, flex: 1 },
   sideHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8, marginTop: 4 },
-  side: { color: C.me, fontSize: 14, fontWeight: '700', flex: 1 },
-  enemy: { color: C.accent },
+  side: { color: C.accent, fontSize: 14, fontWeight: '700', flex: 1 },
+  enemy: { color: C.bad },
   label: { color: C.dim, fontSize: 12, width: COL, textAlign: 'center' },
   row: {
     flexGrow: 1, flexShrink: 1, flexBasis: 44, minHeight: 40, maxHeight: 64, flexDirection: 'row', alignItems: 'center',
     gap: 8, paddingHorizontal: 7, backgroundColor: C.card, borderRadius: 8, borderWidth: 1, borderColor: C.card,
   },
-  mine: { borderColor: C.me },
+  mine: { borderColor: C.accent },
   icon: { width: 36, height: 36, borderRadius: 6, backgroundColor: C.line },
   who: { flex: 1 },
   name: { color: C.text, fontSize: 15, fontWeight: '600' },

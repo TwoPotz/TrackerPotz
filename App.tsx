@@ -83,11 +83,11 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'stretch', justifyContent: 'center', padding: 24, gap: 12 },
   title: { color: C.text, fontSize: 34, fontWeight: '800', textAlign: 'center' },
   text: { color: C.dim, fontSize: 16, textAlign: 'center', marginBottom: 16 },
-  error: { color: C.accent, textAlign: 'center', marginBottom: 8 },
+  error: { color: C.bad, textAlign: 'center', marginBottom: 8 },
   warn: { color: C.dim, fontSize: 12, textAlign: 'center', marginTop: 16 },
   button: { borderRadius: 12, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
   primary: { backgroundColor: C.accent, borderColor: C.accent },
   pressed: { opacity: 0.7 },
   buttonText: { color: C.text, fontSize: 16, fontWeight: '600' },
-  primaryText: { color: '#14080a' },
+  primaryText: { color: C.bg },
 });

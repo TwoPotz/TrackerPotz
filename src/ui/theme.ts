@@ -1,4 +1,4 @@
 export const C = {
-  bg: '#0f1419', card: '#1a222b', line: '#2a3540', text: '#ecf0f3',
-  dim: '#93a1ad', accent: '#ff4655', me: '#5fd3b8',
+  bg: '#0d140f', card: '#1a271b', line: '#2c3d2f', text: '#f2f7f2',
+  dim: '#93a396', accent: '#7dff95', good: '#6fd48a', bad: '#ff5c69', errorBg: '#5a2329',
 };

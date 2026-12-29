@@ -1,4 +1,4 @@
-import type { Career, CareerMatch } from './career';
+import { toInsights, type Career, type CareerMatch, type CareerQueue } from './career';
 import type { Content } from './content';
 import type { LiveMatch } from './live';
 import type { Stats } from './stats';
@@ -18,7 +18,9 @@ export const DEMO_MATCH: LiveMatch = {
 export const DEMO_CONTENT: Content = {
   agents: Object.fromEntries(['Jett', 'Sova', 'Killjoy', 'Omen', 'Sage'].map((n) => [n.toLowerCase(), { name: n, icon: '' }])),
   maps: { ascent: 'Ascent', bind: 'Bind', haven: 'Haven', split: 'Split' },
-  tiers: { 0: 'Unranked', 13: 'Gold 2', 16: 'Platinum 2', 18: 'Diamond 1' },
+  tiers: Object.fromEntries([[0, 'Unranked'], [13, 'Gold 2'], [16, 'Platinum 2'], [18, 'Diamond 1']]
+    .map(([t, name]) => [t, { name: String(name), icon: '' }])),
+  preAscendantSeasons: [],
 };
 export const DEMO_STATS: Record<string, Stats> = {
   me: { tier: 16, matches: 5, kd: 1.12, hs: 24, win: 60 },
@@ -35,27 +37,44 @@ export const DEMO_STATS: Record<string, Stats> = {
 
 const played = (
   id: string, mapId: string, agentId: string, queue: string, result: CareerMatch['result'], score: string,
-  [kills, deaths, assists]: number[], hs: number, rr: number | null, hoursAgo: number,
+  [kills, deaths, assists]: number[], hs: number, acs: number, rr: number | null, hoursAgo: number,
 ): CareerMatch => ({
-  id, mapId, agentId, queue, result, score, kills, deaths, assists, hs, rr, startedAt: Date.now() - hoursAgo * 3_600_000,
+  id, mapId, agentId, queue, result, score, kills, deaths, assists, hs, acs: acs || null, rr,
+  startedAt: Date.now() - hoursAgo * 3_600_000,
 });
-export const DEMO_CAREER: Career = {
-  tier: 16, rr: 54, summary: { matches: 5, kd: 1.13, hs: 25, win: 40 },
-  matches: [
-    played('1', 'ascent', 'jett', 'competitive', 'win', '13–9', [22, 15, 4], 27, 21, 2),
-    played('2', 'bind', 'jett', 'competitive', 'loss', '11–13', [17, 18, 6], 22, -16, 3),
-    played('3', 'haven', 'sova', 'deathmatch', null, '', [31, 28, 5], 30, null, 5),
-    played('4', 'split', 'sage', 'swiftplay', 'win', '5–2', [9, 5, 7], 24, null, 26),
-    played('5', 'haven', 'omen', 'unrated', 'draw', '14–14', [20, 19, 9], 25, null, 28),
-    played('6', 'ascent', 'jett', 'competitive', 'loss', '7–13', [15, 16, 2], 26, -19, 50),
-  ],
-};
+const DEMO_MATCHES = [
+  played('1', 'ascent', 'jett', 'competitive', 'win', '13–9', [22, 15, 4], 27, 262, 21, 2),
+  played('2', 'ascent', 'jett', 'competitive', 'win', '13–11', [21, 18, 6], 26, 231, 18, 3),
+  played('3', 'haven', 'sova', 'deathmatch', null, '', [31, 28, 5], 30, 0, null, 5),
+  played('4', 'bind', 'jett', 'competitive', 'loss', '11–13', [17, 18, 6], 22, 204, -16, 26),
+  played('5', 'split', 'sage', 'swiftplay', 'win', '5–2', [9, 5, 7], 24, 219, null, 27),
+  played('6', 'haven', 'omen', 'unrated', 'draw', '14–14', [20, 19, 9], 25, 198, null, 28),
+  played('7', 'ascent', 'jett', 'competitive', 'loss', '7–13', [15, 16, 2], 20, 187, -19, 50),
+  played('8', 'haven', 'sova', 'competitive', 'win', '13–6', [19, 11, 8], 23, 246, 22, 52),
+];
+
+export function demoCareer(queue: CareerQueue): Career {
+  const matches = DEMO_MATCHES.filter((m) => queue === 'all' || m.queue === queue);
+  const counted = matches.filter((m) => m.result);
+  const sum = (f: (m: CareerMatch) => number) => counted.reduce((n, m) => n + f(m), 0);
+  const kills = sum((m) => m.kills), deaths = sum((m) => m.deaths), wins = sum((m) => Number(m.result === 'win'));
+  return {
+    rank: { tier: 16, rr: 54, peak: 18, week: { rr: 26, games: 5 } },
+    totals: {
+      kills, deaths, wins, losses: sum((m) => Number(m.result === 'loss')),
+      kd: kills / deaths, win: (100 * wins) / counted.length, hs: sum((m) => m.hs ?? 0) / counted.length,
+    },
+    insights: toInsights(matches),
+    matches,
+  };
+}
 
 /** Los datos de la demo son inventados, pero los iconos son los del juego. */
 export function withRealIcons(real: Content): Content {
   const icons = new Map(Object.values(real.agents).map((a) => [a.name, a.icon]));
   return {
     ...DEMO_CONTENT,
+    tiers: real.tiers,
     agents: Object.fromEntries(
       Object.entries(DEMO_CONTENT.agents).map(([id, a]) => [id, { ...a, icon: icons.get(a.name) ?? '' }]),
     ),

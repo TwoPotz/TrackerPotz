@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSession, parseRedirect, shardFor } from '../src/riot/auth';
 import { riotApi, type RiotApi } from '../src/riot/api';
 import { http, HttpError } from '../src/riot/http';
-import { fetchCareer, toCareerMatch, type Career } from '../src/riot/career';
+import { fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
 import { computeStats, StatsLoader } from '../src/riot/stats';
 
@@ -119,7 +119,7 @@ describe('stats', () => {
 describe('career', () => {
   const detail = (queueID: string, mine: any, other: any) => ({
     matchInfo: { mapId: '/m', queueID, gameStartMillis: 1 },
-    players: [{ subject: 'me', teamId: 'Blue', characterId: 'AG', stats: { kills: 20, deaths: 10, assists: 3 } }],
+    players: [{ subject: 'me', teamId: 'Blue', characterId: 'AG', stats: { kills: 20, deaths: 10, assists: 3, score: 4400, roundsPlayed: 22 } }],
     teams: [{ teamId: 'Red', ...other }, { teamId: 'Blue', ...mine }],
     roundResults: [],
   });
@@ -140,15 +140,45 @@ describe('career', () => {
     };
     const history = vi.fn(async (..._: unknown[]) => ({ History: [{ MatchID: 'a' }, { MatchID: 'gone' }, { MatchID: 'dm' }] }));
     const api = {
-      history,
+      history, mmr: async () => null,
       competitiveUpdates: async () => ({ Matches: [{ MatchID: 'a', TierAfterUpdate: 16, RankedRatingAfterUpdate: 54, RankedRatingEarned: 21 }] }),
       matchDetails: async (id: string) => { if (!details[id]) throw new HttpError(404, '', 'h'); return details[id]; },
     } as unknown as RiotApi;
     const seen: Career[] = [];
-    await fetchCareer(api, new StatsLoader(api), 'me', (c) => seen.push(c));
+    await fetchCareer(api, new StatsLoader(api), 'me', 'all', [], (c) => seen.push(c) > 0);
     const last = seen.at(-1)!;
-    expect(last).toMatchObject({ tier: 16, rr: 54, summary: { matches: 1, kd: 2, win: 100 } });
+    expect(last).toMatchObject({ rank: { tier: 16, rr: 54, peak: 16 }, totals: { kills: 20, wins: 1, losses: 0, kd: 2, win: 100 } });
     expect(last.matches.map((m) => [m.id, m.rr, m.agentId])).toEqual([['a', 21, 'ag'], ['dm', null, 'ag']]);
-    expect(history.mock.calls[0]).toHaveLength(2);
+    expect(last.matches[0].acs).toBe(200);
+    expect(history.mock.calls[0][2]).toBeUndefined();
+  });
+  it('se detiene cuando la vista ya no quiere más datos', async () => {
+    const matchDetails = vi.fn();
+    const api = {
+      mmr: async () => null, competitiveUpdates: async () => null, matchDetails,
+      history: async () => ({ History: [{ MatchID: 'a' }] }),
+    } as unknown as RiotApi;
+    await fetchCareer(api, new StatsLoader(api), 'me', 'unrated', [], () => false);
+    expect(matchDetails).not.toHaveBeenCalled();
+  });
+  it('corrige el rango máximo de temporadas anteriores a Ascendant', () => {
+    const mmr = (id: string, tier: number) => ({ QueueSkills: { competitive: { SeasonalInfoBySeasonID: { [id]: { CompetitiveTier: 0, WinsByTier: { [tier]: 1, 5: 2 } } } } } });
+    expect(peakTier(mmr('old', 21), ['old'])).toBe(24);
+    expect(peakTier(mmr('new', 21), ['old'])).toBe(21);
+    expect(peakTier(mmr('old', 18), ['old'])).toBe(18);
+    expect(peakTier(null, [])).toBeNull();
+  });
+  it('suma el RR solo de los últimos 7 días', () => {
+    const now = 1e12, day = 864e5;
+    const m = (d: number, rr: number) => ({ MatchStartTime: now - d * day, RankedRatingEarned: rr, TierAfterUpdate: 12, RankedRatingAfterUpdate: 40 });
+    expect(toRank({ Matches: [m(1, 20), m(6, -5), m(8, 30)] }, null, [], now).week).toEqual({ rr: 15, games: 2 });
+  });
+  it('calcula racha, mejor mapa y tendencia sin Deathmatch', () => {
+    const g = (result: CareerMatch['result'], mapId: string, hs: number) => ({ result, mapId, hs }) as CareerMatch;
+    const i = toInsights([g(null, 'z', 90), g('win', 'a', 30), g('win', 'a', 28), g('loss', 'b', 20), g('win', 'c', 22)]);
+    expect(i.streak).toEqual({ result: 'win', count: 2 });
+    expect(i.bestMap).toEqual({ mapId: 'a', win: 100, games: 2 });
+    expect(i.hsTrend).toEqual({ delta: 8, games: 2 });
+    expect(toInsights([])).toEqual({ streak: null, bestMap: null, hsTrend: null });
   });
 });
