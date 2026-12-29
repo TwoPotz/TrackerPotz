@@ -26,8 +26,10 @@ export function riotApi(s: Session) {
     names: (puuids: string[]) =>
       http(`${pd}/name-service/v2/players`, { method: 'PUT', headers, body: puuids }),
     mmr: (puuid: string) => get(`${pd}/mmr/v1/players/${puuid}`),
-    history: (puuid: string, count: number) =>
-      get(`${pd}/match-history/v1/history/${puuid}?startIndex=0&endIndex=${count}&queue=competitive`),
+    competitiveUpdates: (puuid: string, count: number) =>
+      get(`${pd}/mmr/v1/players/${puuid}/competitiveupdates?startIndex=0&endIndex=${count}&queue=competitive`),
+    history: (puuid: string, count: number, queue?: string) =>
+      get(`${pd}/match-history/v1/history/${puuid}?startIndex=0&endIndex=${count}${queue ? `&queue=${queue}` : ''}`),
     matchDetails: (id: string) => get(`${pd}/match-details/v1/matches/${id}`),
   };
 }

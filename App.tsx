@@ -4,8 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { createSession, type Session, type Tokens } from './src/riot/auth';
 import { Demo } from './src/ui/Demo';
-import { Live } from './src/ui/Live';
 import { Login } from './src/ui/Login';
+import { Main } from './src/ui/Main';
 import { C } from './src/ui/theme';
 
 type Screen =
@@ -55,27 +55,14 @@ export default function App() {
           </View>
         )}
         {screen.at === 'live' && (
-          <>
-            <Top label="Sign out" onPress={() => setScreen({ at: 'login', logout: true })} />
-            <Live session={screen.session} onExpired={relogin} />
-          </>
+          <Main
+            session={screen.session} onExpired={relogin}
+            onSignOut={() => setScreen({ at: 'login', logout: true })}
+          />
         )}
-        {screen.at === 'demo' && (
-          <>
-            <Top label="Exit demo" onPress={() => setScreen({ at: 'home' })} />
-            <Demo />
-          </>
-        )}
+        {screen.at === 'demo' && <Demo onExit={() => setScreen({ at: 'home' })} />}
       </SafeAreaView>
     </SafeAreaProvider>
-  );
-}
-
-function Top({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} hitSlop={8} style={s.top} accessibilityRole="button">
-      <Text style={s.link}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -103,6 +90,4 @@ const s = StyleSheet.create({
   pressed: { opacity: 0.7 },
   buttonText: { color: C.text, fontSize: 16, fontWeight: '600' },
   primaryText: { color: '#14080a' },
-  top: { alignSelf: 'flex-end', paddingHorizontal: 16, height: 44, justifyContent: 'center' },
-  link: { color: C.dim, fontSize: 15 },
 });

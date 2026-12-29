@@ -59,13 +59,13 @@ export class StatsLoader {
   private async fetchStats(puuid: string): Promise<Stats> {
     const mmr = await this.api.mmr(puuid).catch(rethrowUnless404);
     const tier = mmr?.LatestCompetitiveUpdate?.TierAfterUpdate ?? null;
-    const history = await this.api.history(puuid, RECENT_MATCHES).catch(rethrowUnless404);
+    const history = await this.api.history(puuid, RECENT_MATCHES, 'competitive').catch(rethrowUnless404);
     const details: any[] = [];
     for (const { MatchID } of history?.History ?? []) details.push(await this.match(MatchID));
     return { tier, ...computeStats(details, puuid) };
   }
 
-  private match(id: string): Promise<any> {
+  match(id: string): Promise<any> {
     let job = this.details.get(id);
     if (!job) {
       job = this.api.matchDetails(id).then(slim);
@@ -76,13 +76,18 @@ export class StatsLoader {
   }
 }
 
-/** Conserva solo lo que usa computeStats; el resto ocuparía memoria sin motivo. */
+/** Conserva solo lo que usan computeStats y Career; el resto ocuparía memoria sin motivo. */
 function slim(d: any) {
   return {
-    teams: d.teams?.map((t: any) => ({ teamId: t.teamId, won: t.won })),
+    matchInfo: d.matchInfo && {
+      mapId: d.matchInfo.mapId, queueID: d.matchInfo.queueID, gameStartMillis: d.matchInfo.gameStartMillis,
+    },
+    teams: d.teams?.map((t: any) => ({
+      teamId: t.teamId, won: t.won, roundsWon: t.roundsWon, numPoints: t.numPoints,
+    })),
     players: d.players?.map((p: any) => ({
-      subject: p.subject, teamId: p.teamId,
-      stats: p.stats && { kills: p.stats.kills, deaths: p.stats.deaths },
+      subject: p.subject, teamId: p.teamId, characterId: p.characterId,
+      stats: p.stats && { kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists },
     })),
     roundResults: d.roundResults?.map((r: any) => ({
       playerStats: r.playerStats?.map((s: any) => ({ subject: s.subject, damage: s.damage })),
@@ -90,7 +95,7 @@ function slim(d: any) {
   };
 }
 
-function rethrowUnless404(e: unknown) {
+export function rethrowUnless404(e: unknown) {
   if (e instanceof HttpError && e.status === 404) return null;
   throw e;
 }

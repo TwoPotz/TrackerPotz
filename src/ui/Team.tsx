@@ -2,15 +2,11 @@ import { Image, ScrollView, StyleSheet, Text, View, type TextProps } from 'react
 import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
 import { RECENT_MATCHES, type Stats } from '../riot/stats';
+import { fmt, QUEUES } from './format';
 import { C } from './theme';
 
 export type StatsState = Record<string, Stats | 'error' | undefined>;
 
-const QUEUES: Record<string, string> = {
-  competitive: 'Competitive', unrated: 'Unrated', swiftplay: 'Swiftplay',
-  spikerush: 'Spike Rush', deathmatch: 'Deathmatch', hurm: 'Team Deathmatch', ggteam: 'Escalation',
-};
-const fmt = (n: number | null, digits: number, suffix = '') => (n === null ? '—' : n.toFixed(digits) + suffix);
 
 /** Diez filas caben sin scroll; solo Deathmatch, con más jugadores, lo necesita. */
 const MAX_FIT = 10;

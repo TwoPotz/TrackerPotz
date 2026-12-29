@@ -1,35 +1,26 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
-import { riotApi } from '../riot/api';
-import type { Session } from '../riot/auth';
-import { EMPTY_CONTENT, loadContent } from '../riot/content';
+import type { RiotApi } from '../riot/api';
+import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
 import { fetchLive, type LiveMatch } from '../riot/live';
-import { StatsLoader } from '../riot/stats';
+import type { StatsLoader } from '../riot/stats';
 import { Team, type StatsState } from './Team';
 import { C } from './theme';
 
 const POLL_MS = { idle: 10_000, pregame: 5_000, ingame: 30_000 };
 
-export function Live({ session, onExpired }: { session: Session; onExpired: () => void }) {
+type Props = { api: RiotApi; loader: StatsLoader; me: string; content: Content; onExpired: () => void };
+
+export function Live({ api, loader, me, content, onExpired }: Props) {
   useKeepAwake();
   const [match, setMatch] = useState<LiveMatch | null>(null);
   const [stats, setStats] = useState<StatsState>({});
-  const [content, setContent] = useState(EMPTY_CONTENT);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
 
-  const { api, loader, names } = useMemo(() => {
-    const client = riotApi(session);
-    return { api: client, loader: new StatsLoader(client), names: new Map<string, string>() };
-  }, [session]);
-
-  useEffect(() => {
-    let alive = true;
-    loadContent().then((c) => alive && setContent(c)).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+  const names = useMemo(() => new Map<string, string>(), []);
 
   useEffect(() => {
     let alive = true;
@@ -43,7 +34,7 @@ export function Live({ session, onExpired }: { session: Session; onExpired: () =
       clearTimeout(timer);
       let wait = POLL_MS.idle;
       try {
-        const live = await fetchLive(api, session.puuid, names);
+        const live = await fetchLive(api, me, names);
         if (!alive) return;
         setMatch(live);
         setError(null);
@@ -76,7 +67,7 @@ export function Live({ session, onExpired }: { session: Session; onExpired: () =
       else if (state === 'background') clearTimeout(timer);
     });
     return () => { alive = false; clearTimeout(timer); sub.remove(); };
-  }, [api, loader, names, session.puuid, onExpired]);
+  }, [api, loader, names, me, onExpired]);
 
   return (
     <View style={s.fill}>

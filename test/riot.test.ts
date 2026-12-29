@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSession, parseRedirect, shardFor } from '../src/riot/auth';
 import { riotApi, type RiotApi } from '../src/riot/api';
 import { http, HttpError } from '../src/riot/http';
+import { fetchCareer, toCareerMatch, type Career } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
 import { computeStats, StatsLoader } from '../src/riot/stats';
 
@@ -112,5 +113,42 @@ describe('stats', () => {
     expect(a).toMatchObject({ tier: 16, kd: 2 });
     expect(b.win).toBe(0);
     expect(matchDetails).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('career', () => {
+  const detail = (queueID: string, mine: any, other: any) => ({
+    matchInfo: { mapId: '/m', queueID, gameStartMillis: 1 },
+    players: [{ subject: 'me', teamId: 'Blue', characterId: 'AG', stats: { kills: 20, deaths: 10, assists: 3 } }],
+    teams: [{ teamId: 'Red', ...other }, { teamId: 'Blue', ...mine }],
+    roundResults: [],
+  });
+  it('distingue victoria, derrota, empate y Deathmatch', () => {
+    const result = (q: string, a: boolean, b: boolean) => {
+      const m = toCareerMatch('x', detail(q, { won: a, roundsWon: 13 }, { won: b, roundsWon: 9 }), 'me', null)!;
+      return [m.result, m.score];
+    };
+    expect(result('competitive', true, false)).toEqual(['win', '13–9']);
+    expect(result('competitive', false, true)).toEqual(['loss', '13–9']);
+    expect(result('competitive', false, false)).toEqual(['draw', '13–9']);
+    expect(result('deathmatch', true, false)).toEqual([null, '']);
+  });
+  it('une RR con su partida, excluye Deathmatch del promedio y omite partidas borradas', async () => {
+    const details: Record<string, any> = {
+      a: detail('competitive', { won: true, roundsWon: 13 }, { won: false, roundsWon: 9 }),
+      dm: detail('deathmatch', { won: false }, { won: true }),
+    };
+    const history = vi.fn(async (..._: unknown[]) => ({ History: [{ MatchID: 'a' }, { MatchID: 'gone' }, { MatchID: 'dm' }] }));
+    const api = {
+      history,
+      competitiveUpdates: async () => ({ Matches: [{ MatchID: 'a', TierAfterUpdate: 16, RankedRatingAfterUpdate: 54, RankedRatingEarned: 21 }] }),
+      matchDetails: async (id: string) => { if (!details[id]) throw new HttpError(404, '', 'h'); return details[id]; },
+    } as unknown as RiotApi;
+    const seen: Career[] = [];
+    await fetchCareer(api, new StatsLoader(api), 'me', (c) => seen.push(c));
+    const last = seen.at(-1)!;
+    expect(last).toMatchObject({ tier: 16, rr: 54, summary: { matches: 1, kd: 2, win: 100 } });
+    expect(last.matches.map((m) => [m.id, m.rr, m.agentId])).toEqual([['a', 21, 'ag'], ['dm', null, 'ag']]);
+    expect(history.mock.calls[0]).toHaveLength(2);
   });
 });
