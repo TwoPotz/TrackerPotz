@@ -15,6 +15,7 @@ App de iPhone que muestra a los jugadores de tu partida de Valorant, aliados y e
 ## Cómo funciona
 
 - **Login:** página de Riot en un WebView. La app captura el token de la URL final y no lee la contraseña. En el WebView, el login con Google puede estar bloqueado; usa usuario y contraseña de Riot.
+- **Al abrir:** si marcaste *Stay signed in* en Riot, la app renueva la sesión sola y entra directo a la partida en curso.
 - **Partida:** consulta los endpoints `pregame` y `core-game` cada 5 a 30 s, solo con la app abierta.
 - **Stats:** últimas 5 competitivas de cada jugador visible.
 

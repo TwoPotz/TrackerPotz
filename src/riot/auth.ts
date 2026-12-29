@@ -29,6 +29,9 @@ export function parseRedirect(url: string): Tokens | null {
   return accessToken && idToken ? { accessToken, idToken } : null;
 }
 
+/** Riot muestra su formulario en este host cuando ya no hay una sesión guardada. */
+export const needsLogin = (url: string) => url.startsWith('https://authenticate.riotgames.com/');
+
 const SHARDS: Record<string, string> = {
   na: 'na', latam: 'na', br: 'na', eu: 'eu', ap: 'ap', kr: 'kr',
 };

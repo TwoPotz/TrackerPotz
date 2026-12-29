@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSession, parseRedirect, shardFor } from '../src/riot/auth';
+import { createSession, needsLogin, parseRedirect, shardFor } from '../src/riot/auth';
 import { riotApi, type RiotApi } from '../src/riot/api';
 import { http, HttpError } from '../src/riot/http';
 import { breakdown, fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
@@ -26,6 +26,11 @@ describe('auth', () => {
     expect(parseRedirect(`https://playvalorant.com.evil.io/opt_in${f}`)).toBeNull();
     expect(parseRedirect(`http://playvalorant.com/opt_in${f}`)).toBeNull();
     expect(parseRedirect('https://playvalorant.com/opt_in#error=access_denied')).toBeNull();
+  });
+  it('reconoce cuándo Riot pide iniciar sesión', () => {
+    expect(needsLogin('https://authenticate.riotgames.com/?client_id=x')).toBe(true);
+    expect(needsLogin('https://auth.riotgames.com/authorize?x')).toBe(false);
+    expect(needsLogin('https://playvalorant.com/opt_in')).toBe(false);
   });
   it('mapea LATAM y Brasil al shard na y rechaza regiones desconocidas', () => {
     expect([shardFor('latam'), shardFor('br'), shardFor('eu')]).toEqual(['na', 'na', 'eu']);

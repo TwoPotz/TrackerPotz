@@ -3,9 +3,9 @@ import Svg, { Circle } from 'react-native-svg';
 import { Logo } from './Logo';
 import { C, F } from './theme';
 
-type Props = { error?: string; connecting?: boolean; onSignIn: () => void; onDemo: () => void };
+type Props = { error?: string; checking?: boolean; connecting?: boolean; onSignIn: () => void; onDemo: () => void };
 
-export function Home({ error, connecting, onSignIn, onDemo }: Props) {
+export function Home({ error, checking, connecting, onSignIn, onDemo }: Props) {
   return (
     <View style={s.page}>
       <View style={s.hero}>
@@ -21,6 +21,12 @@ export function Home({ error, connecting, onSignIn, onDemo }: Props) {
       </View>
       <View style={s.actions}>
         {error ? <Text style={s.error}>{error}</Text> : null}
+        {checking ? (
+          <View style={s.checking}>
+            <ActivityIndicator color={C.dim} />
+            <Text style={s.checkingText}>Checking your Riot session…</Text>
+          </View>
+        ) : null}
         {connecting ? (
           <View style={s.connecting}>
             <ActivityIndicator color={C.accent} />
@@ -60,6 +66,8 @@ const s = StyleSheet.create({
   text: { color: C.dim, fontSize: 17, lineHeight: 24, textAlign: 'center', maxWidth: 300 },
   actions: { gap: 12 },
   connecting: { height: 112, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  checking: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  checkingText: { color: C.dim, fontSize: 14 },
   error: { color: C.text, backgroundColor: C.errorBg, padding: 12, borderRadius: 10, textAlign: 'center' },
   warn: { color: C.dim, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 4 },
   button: {

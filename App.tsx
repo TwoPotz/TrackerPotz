@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { createSession, type Session, type Tokens } from './src/riot/auth';
+import { AutoLogin } from './src/ui/AutoLogin';
 import { Demo } from './src/ui/Demo';
 import { Home } from './src/ui/Home';
 import { Login } from './src/ui/Login';
@@ -21,9 +22,12 @@ type Screen =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'home' });
+  // Solo al abrir la app: si la sesión de Riot sigue viva, entra directo a la partida.
+  const [checking, setChecking] = useState(true);
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
 
   const connect = async (tokens: Tokens) => {
+    setChecking(false);
     setScreen({ at: 'connecting' });
     try {
       setScreen({ at: 'live', session: await createSession(tokens) });
@@ -41,10 +45,13 @@ export default function App() {
       <SafeAreaView style={s.fill} edges={['top', 'left', 'right']}>
         {(screen.at === 'home' || screen.at === 'connecting') && (
           <Home
+            checking={checking}
             error={screen.at === 'home' ? screen.error : undefined} connecting={screen.at === 'connecting'}
-            onSignIn={() => setScreen({ at: 'login', logout: false })} onDemo={() => setScreen({ at: 'demo' })}
+            onSignIn={() => { setChecking(false); setScreen({ at: 'login', logout: false }); }}
+            onDemo={() => { setChecking(false); setScreen({ at: 'demo' }); }}
           />
         )}
+        {checking && screen.at === 'home' && <AutoLogin onTokens={connect} onFail={() => setChecking(false)} />}
         {screen.at === 'login' && (
           <Login logout={screen.logout} onTokens={connect} onCancel={() => setScreen({ at: 'home' })} />
         )}
