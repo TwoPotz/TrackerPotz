@@ -25,7 +25,7 @@ export function Login({ logout, onTokens, onCancel }: Props) {
     <View style={s.fill}>
       <View style={s.bar}>
         <Pressable onPress={onCancel} hitSlop={12} accessibilityRole="button">
-          <Text style={s.cancel}>Cancelar</Text>
+          <Text style={s.cancel}>Cancel</Text>
         </Pressable>
         <Text style={s.host} numberOfLines={1}>{host}</Text>
       </View>

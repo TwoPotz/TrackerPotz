@@ -36,7 +36,7 @@ const SHARDS: Record<string, string> = {
 /** Lista cerrada: la región forma parte del host al que se envía el token. */
 export function shardFor(region: string): string {
   const shard = Object.hasOwn(SHARDS, region) ? SHARDS[region] : undefined;
-  if (!shard) throw new Error(`Región no soportada: ${region}`);
+  if (!shard) throw new Error(`Unsupported region: ${region}`);
   return shard;
 }
 
@@ -60,7 +60,7 @@ export async function createSession(tokens: Tokens): Promise<Session> {
     clientVersion: version?.data?.riotClientVersion,
   };
   if (!session.entitlement || !session.puuid || !session.clientVersion) {
-    throw new Error('Riot devolvió una sesión incompleta');
+    throw new Error('Riot returned an incomplete session');
   }
   return session;
 }

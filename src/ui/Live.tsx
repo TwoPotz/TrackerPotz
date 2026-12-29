@@ -49,7 +49,7 @@ export function Live({ session, onExpired }: { session: Session; onExpired: () =
         setError(null);
         setChecked(true);
         if (live) wait = POLL_MS[live.phase];
-        for (const p of live?.team ?? []) {
+        for (const p of live?.players ?? []) {
           if (p.hidden) continue;
           loader.load(p.puuid).then(
             (r) => alive && setStats((prev) => ({ ...prev, [p.puuid]: r })),
@@ -63,7 +63,7 @@ export function Live({ session, onExpired }: { session: Session; onExpired: () =
       } catch (e) {
         if (!alive) return;
         if (expired(e)) return onExpired();
-        setError(e instanceof HttpError ? e.message : 'Sin conexión con Riot');
+        setError(e instanceof HttpError ? e.message : 'Can’t reach Riot');
       } finally {
         busy = false;
         // En segundo plano no se consulta; al volver, el listener reanuda.
@@ -81,14 +81,14 @@ export function Live({ session, onExpired }: { session: Session; onExpired: () =
 
   return (
     <View style={s.fill}>
-      {error ? <Text style={s.error}>{error}. Reintentando…</Text> : null}
+      {error ? <Text style={s.error}>{error}. Retrying…</Text> : null}
       {match ? (
         <Team match={match} stats={stats} content={content} />
       ) : (
         <View style={s.center}>
           <ActivityIndicator color={C.accent} />
-          <Text style={s.title}>{checked ? 'No estás en partida' : 'Buscando partida…'}</Text>
-          <Text style={s.text}>Tu equipo aparecerá aquí al empezar la selección de agente.</Text>
+          <Text style={s.title}>{checked ? 'Not in a match' : 'Looking for a match…'}</Text>
+          <Text style={s.text}>Your team shows up in agent select, and the enemy team once the match starts.</Text>
         </View>
       )}
     </View>

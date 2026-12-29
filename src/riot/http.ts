@@ -1,6 +1,6 @@
 export class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, host: string) {
-    super(`HTTP ${status}${code ? ` (${code})` : ''} en ${host}`);
+    super(`HTTP ${status}${code ? ` (${code})` : ''} from ${host}`);
   }
   /** Riot responde 400 BAD_CLAIMS, no 401, cuando caduca el token. */
   get expired() {

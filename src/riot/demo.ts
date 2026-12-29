@@ -2,24 +2,30 @@ import type { Content } from './content';
 import type { LiveMatch } from './live';
 import type { Stats } from './stats';
 
-const mate = (puuid: string, name: string | null, agentId: string) =>
-  ({ puuid, name, agentId, isMe: puuid === 'me', hidden: name === null });
+const mate = (puuid: string, name: string | null, agentId: string, enemy = false) =>
+  ({ puuid, name, agentId, enemy, isMe: puuid === 'me', hidden: name === null });
 
 export const DEMO_MATCH: LiveMatch = {
   id: 'demo', phase: 'ingame', mapId: 'ascent', queue: 'competitive',
-  team: [
-    mate('me', 'Tú#LAN', 'jett'), mate('b', 'Bruma#1234', 'sova'), mate('c', 'NombreBastanteLargo#LAS', 'killjoy'),
+  players: [
+    mate('me', 'You#LAN', 'jett'), mate('b', 'Bruma#1234', 'sova'), mate('c', 'QuiteALongName#LAS', 'killjoy'),
     mate('d', null, 'omen'), mate('e', 'Kiro#EUW', 'sage'),
+    mate('f', 'Vela#777', 'jett', true), mate('g', null, 'sova', true), mate('h', 'Rook#LAN', 'omen', true),
+    mate('i', 'Nube#BR1', 'sage', true), mate('j', 'Tiza#0001', 'killjoy', true),
   ],
 };
 export const DEMO_CONTENT: Content = {
   agents: Object.fromEntries(['Jett', 'Sova', 'Killjoy', 'Omen', 'Sage'].map((n) => [n.toLowerCase(), { name: n, icon: '' }])),
   maps: { ascent: 'Ascent' },
-  tiers: { 0: 'Sin rango', 13: 'Oro 2', 16: 'Platino 2', 18: 'Diamante 1' },
+  tiers: { 0: 'Unranked', 13: 'Gold 2', 16: 'Platinum 2', 18: 'Diamond 1' },
 };
 export const DEMO_STATS: Record<string, Stats> = {
   me: { tier: 16, matches: 5, kd: 1.12, hs: 24, win: 60 },
   b: { tier: 13, matches: 5, kd: 0.94, hs: 18, win: 40 },
   c: { tier: 18, matches: 5, kd: 1.31, hs: 29, win: 80 },
+  f: { tier: 16, matches: 5, kd: 1.2, hs: 22, win: 60 },
+  h: { tier: 13, matches: 5, kd: 0.88, hs: 15, win: 40 },
+  i: { tier: 16, matches: 5, kd: 1.03, hs: 19, win: 40 },
+  j: { tier: 13, matches: 5, kd: 0.97, hs: 21, win: 60 },
   e: { tier: 0, matches: 0, kd: null, hs: null, win: null },
 };

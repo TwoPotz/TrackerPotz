@@ -1,6 +1,6 @@
 # TrackerPotz
 
-App de iPhone que muestra a tu equipo de Valorant durante la partida: nombre, agente, rango, K/D, HS% y victorias. No ejecuta nada en el PC.
+App de iPhone que muestra a los jugadores de tu partida de Valorant, aliados y enemigos: nombre, agente, rango, K/D, HS% y victorias. No ejecuta nada en el PC.
 
 > **Riesgo:** usa la API interna de Riot, que no tiene soporte oficial, con tu sesión real. Riot puede sancionar la cuenta. Prueba con una secundaria.
 
@@ -16,12 +16,12 @@ App de iPhone que muestra a tu equipo de Valorant durante la partida: nombre, ag
 
 - **Login:** página de Riot en un WebView. La app captura el token de la URL final y no lee la contraseña. En el WebView, el login con Google puede estar bloqueado; usa usuario y contraseña de Riot.
 - **Partida:** consulta los endpoints `pregame` y `core-game` cada 5 a 30 s, solo con la app abierta.
-- **Stats:** últimas 5 competitivas de cada compañero.
+- **Stats:** últimas 5 competitivas de cada jugador visible.
 
 Reglas del proyecto:
 
-- Los tokens viven en memoria y solo se envían a Riot. La cookie de sesión la guarda el WebView; *Cerrar sesión* la invalida.
-- Los rivales se descartan al recibir la respuesta.
+- Los tokens viven en memoria y solo se envían a Riot. La cookie de sesión la guarda el WebView; *Sign out* la invalida.
+- Los rivales aparecen solo con la partida ya empezada, no en la selección de agente.
 - De quien oculta su nombre no se consulta ni nombre ni stats.
 - Solo lectura: ninguna llamada modifica la cuenta o la partida.
 

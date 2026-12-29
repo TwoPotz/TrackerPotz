@@ -1,8 +1,9 @@
 import type { RiotApi } from './api';
 
-export type Teammate = {
+export type Player = {
   puuid: string;
   isMe: boolean;
+  enemy: boolean;
   /** El jugador activó ocultar su nombre: no se consulta ni nombre ni stats. */
   hidden: boolean;
   agentId: string;
@@ -13,39 +14,40 @@ export type LiveMatch = {
   phase: 'pregame' | 'ingame';
   mapId: string;
   queue: string;
-  team: Teammate[];
+  players: Player[];
 };
 
-function toTeam(players: any[], me: string): Teammate[] {
+function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
   return players
     .map((p) => {
       const isMe = p.Subject === me;
       return {
         puuid: p.Subject,
         isMe,
+        enemy: myTeam !== undefined && p.TeamID !== myTeam,
         // Ante la duda (campo ausente) se trata como oculto.
         hidden: !isMe && p.PlayerIdentity?.Incognito !== false,
         agentId: String(p.CharacterID ?? '').toLowerCase(),
         name: null,
       };
     })
-    .sort((a, b) => Number(b.isMe) - Number(a.isMe));
+    .sort((a, b) => Number(a.enemy) - Number(b.enemy) || Number(b.isMe) - Number(a.isMe));
 }
 
 export function parsePregame(m: any, me: string): LiveMatch {
   return {
     id: m.ID, phase: 'pregame', mapId: m.MapID ?? '', queue: m.QueueID ?? '',
-    team: toTeam(m.AllyTeam?.Players ?? [], me),
+    players: toPlayers(m.AllyTeam?.Players ?? [], me),
   };
 }
 
-/** La respuesta trae a los diez jugadores; los rivales se descartan aquí. */
+/** Aliados primero, para que sus stats se carguen antes que las del rival. */
 export function parseCore(m: any, me: string): LiveMatch {
   const players: any[] = m.Players ?? [];
   const myTeam = players.find((p) => p.Subject === me)?.TeamID;
   return {
     id: m.MatchID, phase: 'ingame', mapId: m.MapID ?? '', queue: m.MatchmakingData?.QueueID ?? '',
-    team: toTeam(myTeam === undefined ? [] : players.filter((p) => p.TeamID === myTeam), me),
+    players: myTeam === undefined ? [] : toPlayers(players, me, myTeam),
   };
 }
 
@@ -65,7 +67,7 @@ export async function fetchLive(
   }
   if (!live) return null;
 
-  const missing = live.team.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
+  const missing = live.players.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
   if (missing.length) {
     for (const n of (await api.names(missing)) ?? []) {
       if (n.GameName) names.set(n.Subject, `${n.GameName}#${n.TagLine}`);
@@ -73,6 +75,6 @@ export async function fetchLive(
   }
   return {
     ...live,
-    team: live.team.map((p) => ({ ...p, name: p.hidden ? null : names.get(p.puuid) ?? null })),
+    players: live.players.map((p) => ({ ...p, name: p.hidden ? null : names.get(p.puuid) ?? null })),
   };
 }

@@ -11,9 +11,9 @@ export const EMPTY_CONTENT: Content = { agents: {}, maps: {}, tiers: {} };
 export async function loadContent(): Promise<Content> {
   const base = 'https://valorant-api.com/v1';
   const [agents, maps, tiers] = await Promise.all([
-    http(`${base}/agents?isPlayableCharacter=true&language=es-MX`),
-    http(`${base}/maps?language=es-MX`),
-    http(`${base}/competitivetiers?language=es-MX`),
+    http(`${base}/agents?isPlayableCharacter=true&language=en-US`),
+    http(`${base}/maps?language=en-US`),
+    http(`${base}/competitivetiers?language=en-US`),
   ]);
   return {
     agents: Object.fromEntries(agents.data.map((a: any) => [a.uuid, { name: a.displayName, icon: a.displayIcon }])),

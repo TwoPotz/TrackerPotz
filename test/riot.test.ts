@@ -64,17 +64,18 @@ describe('http', () => {
 });
 
 describe('partida en vivo', () => {
-  it('descarta rivales y no consulta a jugadores ocultos', async () => {
+  it('separa aliados y rivales, y no consulta a jugadores ocultos de ningún equipo', async () => {
     const api = stub({
       corePlayer: async () => ({ MatchID: 'm' }),
       coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS', MapID: 'x', Players: [
-        player('rival', 'Red', false), player('oculto', 'Blue', true), player('dudoso', 'Blue'),
+        player('rival', 'Red', false), player('rivalOculto', 'Red', true), player('oculto', 'Blue', true), player('dudoso', 'Blue'),
         player('amigo', 'Blue', false), player('me', 'Blue', true)] }),
     });
     const live = await fetchLive(api, 'me', new Map());
-    expect(live!.team.map((p) => [p.puuid, p.hidden, p.name])).toEqual([
-      ['me', false, 'me#T'], ['oculto', true, null], ['dudoso', true, null], ['amigo', false, 'amigo#T']]);
-    expect(api.names).toHaveBeenCalledWith(['me', 'amigo']);
+    expect(live!.players.map((p) => [p.puuid, p.enemy, p.hidden, p.name])).toEqual([
+      ['me', false, false, 'me#T'], ['oculto', false, true, null], ['dudoso', false, true, null],
+      ['amigo', false, false, 'amigo#T'], ['rival', true, false, 'rival#T'], ['rivalOculto', true, true, null]]);
+    expect(api.names).toHaveBeenCalledWith(['me', 'amigo', 'rival']);
   });
   it('lee la selección de agente y cachea nombres', async () => {
     const api = stub({

@@ -24,7 +24,7 @@ export default function App() {
     try {
       setScreen({ at: 'live', session: await createSession(tokens) });
     } catch (e) {
-      setScreen({ at: 'home', error: e instanceof Error ? e.message : 'No se pudo conectar' });
+      setScreen({ at: 'home', error: e instanceof Error ? e.message : 'Couldn’t connect' });
     }
   };
   // Con la cookie de Riot aún válida, esta pantalla renueva el token sin pedir datos.
@@ -37,12 +37,12 @@ export default function App() {
         {screen.at === 'home' && (
           <View style={s.center}>
             <Text style={s.title}>TrackerPotz</Text>
-            <Text style={s.text}>Tu equipo de Valorant, en vivo.</Text>
+            <Text style={s.text}>Your Valorant match, live.</Text>
             {screen.error ? <Text style={s.error}>{screen.error}</Text> : null}
-            <Button primary label="Iniciar sesión con Riot" onPress={() => setScreen({ at: 'login', logout: false })} />
-            <Button label="Ver demo" onPress={() => setScreen({ at: 'demo' })} />
+            <Button primary label="Sign in with Riot" onPress={() => setScreen({ at: 'login', logout: false })} />
+            <Button label="View demo" onPress={() => setScreen({ at: 'demo' })} />
             <Text style={s.warn}>
-              App no oficial. Usa una API sin soporte de Riot y puede conllevar sanciones en tu cuenta.
+              Unofficial app. It uses an API Riot doesn’t support, and your account could be penalized.
             </Text>
           </View>
         )}
@@ -52,18 +52,18 @@ export default function App() {
         {screen.at === 'connecting' && (
           <View style={s.center}>
             <ActivityIndicator color={C.accent} />
-            <Text style={s.text}>Conectando con Riot…</Text>
+            <Text style={s.text}>Connecting to Riot…</Text>
           </View>
         )}
         {screen.at === 'live' && (
           <>
-            <Top label="Cerrar sesión" onPress={() => setScreen({ at: 'login', logout: true })} />
+            <Top label="Sign out" onPress={() => setScreen({ at: 'login', logout: true })} />
             <Live session={screen.session} onExpired={relogin} />
           </>
         )}
         {screen.at === 'demo' && (
           <>
-            <Top label="Salir de la demo" onPress={() => setScreen({ at: 'home' })} />
+            <Top label="Exit demo" onPress={() => setScreen({ at: 'home' })} />
             <Team match={DEMO_MATCH} stats={DEMO_STATS} content={DEMO_CONTENT} />
           </>
         )}
