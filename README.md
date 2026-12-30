@@ -19,7 +19,7 @@ TypeScript · React Native · Expo · Rust · Tauri 2 · GitHub Actions
 
 TrackerPotz shows both teams of your current match on one screen: agent, rank, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
 
-One TypeScript codebase drives both apps. The iPhone version needs nothing running on the PC. The Windows version is a single 4.6 MB `.exe`.
+One TypeScript codebase drives both apps. The iPhone version needs nothing running on the PC. The Windows version is a single 3.7 MB `.exe`.
 
 | Agent select | Live game | Career | Match detail |
 |:---:|:---:|:---:|:---:|
@@ -67,15 +67,16 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 **Sessions that outlive their token.** Tokens last an hour. The app renews them in the background behind a stable API object, so the match on screen and its stats survive the change.
 
-**A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops. The app also runs below normal priority, so the game gets the processor first.
+**A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops. The app and most of its WebView2 processes run below normal priority, so the game gets the processor first.
 
 **Tests against the real binary.** CI builds the `.exe`, runs it on Windows against a simulated Riot Client, and fails if it crashes, keeps polling while minimized or doesn't resume. Only a build that passes is released.
 
 | Windows app, idle on its waiting screen | Measured in CI |
 |---|---|
-| Executable size | 4.6 MB |
-| Private memory, WebView2 included | 102 MB |
-| CPU | 0.07 % |
+| Executable size | 3.7 MB |
+| Private memory, WebView2 included | 101 MB |
+| Physical memory, open / minimized | 322 / 75 MB |
+| CPU | 0.06 % |
 | Requests to the Riot Client while minimized (35 s) | 0 |
 
 ## Security
