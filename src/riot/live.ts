@@ -1,5 +1,8 @@
 import type { RiotApi } from './api';
 
+/** An ally's pick in agent select. */
+export type Pick = 'none' | 'hovering' | 'locked';
+
 export type Player = {
   puuid: string;
   isMe: boolean;
@@ -8,14 +11,29 @@ export type Player = {
   hidden: boolean;
   agentId: string;
   name: string | null;
+  /** Agent select only. */
+  pick?: Pick;
+  /** Rank sent with agent select, if any. It fills in until the player's stats load. */
+  tier?: number;
 };
+/** Countdown of agent select. `remaining` and `state` are Riot's raw values, kept to tell a new reading from a repeated one. */
+export type Clock = { endsAt: number; remaining: number; state: string };
 export type LiveMatch = {
   id: string;
   phase: 'pregame' | 'ingame';
   mapId: string;
   queue: string;
   players: Player[];
+  /** Agent select only: the side your team starts on. */
+  side?: 'attack' | 'defense';
+  /** Agent select only. */
+  clock?: Clock;
+  /** Agent select only: Riot says that picking is over. */
+  finished?: boolean;
 };
+
+/** What to ask in one poll. Everything except `full` relies on what the previous poll found. */
+export type Probe = 'full' | 'idle' | 'pregame' | 'core' | 'coreMatch';
 
 function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
   return players
@@ -34,10 +52,34 @@ function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
     .sort((a, b) => Number(a.enemy) - Number(b.enemy) || Number(b.isMe) - Number(a.isMe));
 }
 
-export function parsePregame(m: any, me: string): LiveMatch {
+const PICKS: Record<string, Pick> = { selected: 'hovering', locked: 'locked' };
+/** Modes with a spike, where Red always attacks first. */
+const SIDED = ['competitive', 'unrated', 'swiftplay', 'spikerush', 'premier'];
+const MAX_CLOCK_MS = 10 * 60_000;
+
+function parseClock(m: any, now: number): Clock | undefined {
+  const remaining = m.PhaseTimeRemainingNS;
+  const ms = remaining / 1e6;
+  if (typeof remaining !== 'number' || !(ms > 0 && ms < MAX_CLOCK_MS)) return undefined;
+  return { endsAt: now + ms, remaining, state: String(m.PregameState ?? '') };
+}
+
+/** The enemy team's fields are ignored on purpose, even its lock count: enemies show up only in the match. */
+export function parsePregame(m: any, me: string, now = Date.now()): LiveMatch {
+  const raw: any[] = m.AllyTeam?.Players ?? [];
+  const bySubject = new Map(raw.map((p) => [p.Subject, p]));
+  const queue = m.QueueID ?? '';
+  const team = m.AllyTeam?.TeamID;
   return {
-    id: m.ID, phase: 'pregame', mapId: m.MapID ?? '', queue: m.QueueID ?? '',
-    players: toPlayers(m.AllyTeam?.Players ?? [], me),
+    id: m.ID, phase: 'pregame', mapId: m.MapID ?? '', queue,
+    players: toPlayers(raw, me).map((p) => {
+      const { CharacterSelectionState, CompetitiveTier } = bySubject.get(p.puuid);
+      const pick = p.agentId ? PICKS[CharacterSelectionState] ?? 'none' : 'none';
+      return { ...p, pick, tier: CompetitiveTier > 0 ? CompetitiveTier : undefined };
+    }),
+    side: !SIDED.includes(queue) ? undefined : team === 'Red' ? 'attack' : team === 'Blue' ? 'defense' : undefined,
+    clock: parseClock(m, now),
+    finished: m.PregameState === 'character_select_finished',
   };
 }
 
@@ -51,30 +93,92 @@ export function parseCore(m: any, me: string): LiveMatch {
   };
 }
 
+/**
+ * `previous` is the match found by the last poll; probes other than `full` use its ID to skip requests.
+ * When a match seems to be over, this looks for the next one in the same call.
+ */
 export async function fetchLive(
-  api: RiotApi, me: string, names: Map<string, string>,
+  api: RiotApi, me: string, names: Map<string, string>, probe: Probe = 'full', previous: LiveMatch | null = null,
 ): Promise<LiveMatch | null> {
-  let live: LiveMatch | null = null;
-  const core = await api.corePlayer();
-  if (core?.MatchID) {
-    const m = await api.coreMatch(core.MatchID);
-    if (m && m.State !== 'CLOSED') live = parseCore(m, me);
-  }
-  if (!live) {
-    const pre = await api.pregamePlayer();
-    const m = pre?.MatchID ? await api.pregameMatch(pre.MatchID) : null;
-    if (m) live = parsePregame(m, me);
-  }
-  if (!live) return null;
+  if (!previous && probe !== 'idle') probe = 'full';
+  const live = await find(api, me, probe, previous);
+  // A probe that only confirmed the previous match has nothing new to name.
+  if (!live || live === previous) return live;
 
   const missing = live.players.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
   if (missing.length) {
-    for (const n of (await api.names(missing)) ?? []) {
-      if (n.GameName) names.set(n.Subject, `${n.GameName}#${n.TagLine}`);
-    }
+    const found = await api.names(missing);
+    for (const n of found ?? []) names.set(n.Subject, n.GameName ? `${n.GameName}#${n.TagLine}` : '');
+    // Players without a name in the answer aren't asked for again on every poll.
+    if (found) for (const id of missing) if (!names.has(id)) names.set(id, '');
   }
   return {
     ...live,
-    players: live.players.map((p) => ({ ...p, name: p.hidden ? null : names.get(p.puuid) ?? null })),
+    players: live.players.map((p) => ({ ...p, name: p.hidden ? null : names.get(p.puuid) || null })),
   };
+}
+
+async function find(api: RiotApi, me: string, probe: Probe, previous: LiveMatch | null): Promise<LiveMatch | null> {
+  const coreMatch = async (id: string) => {
+    const m = await api.coreMatch(id);
+    return m && m.State !== 'CLOSED' ? parseCore(m, me) : null;
+  };
+  const pregameMatch = async (id: string) => {
+    const m = await api.pregameMatch(id);
+    return m ? parsePregame(m, me) : null;
+  };
+
+  let over: string | undefined;
+  if (probe === 'pregame') {
+    const live = await pregameMatch(previous!.id);
+    if (live) return live;
+  } else if (probe === 'coreMatch') {
+    const live = await coreMatch(previous!.id);
+    if (live) return live;
+    over = previous!.id;
+  }
+
+  if (probe !== 'idle') {
+    const id = (await api.corePlayer())?.MatchID;
+    if (probe === 'core' && (id ? previous!.phase === 'ingame' && id === previous!.id : previous!.phase === 'pregame')) {
+      return previous;
+    }
+    const live = id && id !== over ? await coreMatch(id) : null;
+    if (live) return live;
+  }
+  const id = (await api.pregamePlayer())?.MatchID;
+  return id ? pregameMatch(id) : null;
+}
+
+/** Below this, a difference in the countdown is network delay. */
+const JITTER_MS = 1_000;
+/** Above this, the countdown was really extended. */
+const EXTENDED_MS = 10_000;
+
+/**
+ * Every reading arrives late, so it can only overestimate the time left: the earliest deadline is the best one.
+ * It also covers Riot repeating the same reading in several polls.
+ */
+function settleClock(prev?: Clock, next?: Clock): Clock | undefined {
+  if (!prev || !next || prev.state !== next.state) return next;
+  const later = next.endsAt - prev.endsAt;
+  return next.remaining === prev.remaining || (later > -JITTER_MS && later < EXTENDED_MS) ? prev : next;
+}
+
+function sameFields<T extends object>(a: T, b: T): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
+  return [...keys].every((k) => a[k] === b[k]);
+}
+
+/** Returns `prev` itself if nothing changed, and keeps the objects of unchanged players, so React can skip them. */
+export function reuse(prev: LiveMatch | null, next: LiveMatch): LiveMatch {
+  if (prev === next || prev?.id !== next.id || prev.phase !== next.phase) return next;
+  const before = new Map(prev.players.map((p) => [p.puuid, p]));
+  const players = next.players.map((p) => {
+    const old = before.get(p.puuid);
+    return old && sameFields(old, p) ? old : p;
+  });
+  const samePlayers = players.length === prev.players.length && players.every((p, i) => p === prev.players[i]);
+  const merged = { ...next, players: samePlayers ? prev.players : players, clock: settleClock(prev.clock, next.clock) };
+  return sameFields(prev, merged) ? prev : merged;
 }
