@@ -30,7 +30,7 @@ One TypeScript codebase drives both apps. The iPhone version needs nothing runni
 ## Features
 
 - **Agent select.** Who has locked, the time left, missing roles, which of your agents could cover them, and each ally's recent record on their pick.
-- **Live game.** Finds your match and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
+- **Live game.** Finds your match, shows which server hosts it and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
 - **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match it's inferred from recent games, because Riot doesn't share it.
 - **Career.** Current and peak rank, averages, streak, last session, rank progress, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
 - **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %. Tap a player for KAST, first kills, clutches and more.

@@ -1,5 +1,6 @@
 import type { RiotApi } from './api';
 import { HttpError } from './http';
+import { serverCity } from './server';
 
 /** An ally's pick in agent select. */
 export type Pick = 'none' | 'hovering' | 'locked';
@@ -24,6 +25,8 @@ export type LiveMatch = {
   phase: 'pregame' | 'ingame';
   mapId: string;
   queue: string;
+  /** City where the match is hosted, if Riot says it. */
+  server?: string;
   players: Player[];
   /** Agent select only. */
   clock?: Clock;
@@ -69,7 +72,7 @@ export function parsePregame(m: any, me: string, now = Date.now()): LiveMatch {
   const raw: any[] = m.AllyTeam?.Players ?? [];
   const bySubject = new Map(raw.map((p) => [p.Subject, p]));
   return {
-    id: m.ID, phase: 'pregame', mapId: mapId(m), queue: m.QueueID ?? '',
+    id: m.ID, phase: 'pregame', mapId: mapId(m), queue: m.QueueID ?? '', server: serverCity(m.GamePodID),
     players: toPlayers(raw, me).map((p) => {
       const { CharacterSelectionState, CompetitiveTier } = bySubject.get(p.puuid);
       const pick = p.agentId ? PICKS[CharacterSelectionState] ?? 'none' : 'none';
@@ -86,7 +89,7 @@ export function parseCore(m: any, me: string): LiveMatch {
   const players = (m.Players ?? []).filter((p: any) => !p.IsCoach || p.Subject === me);
   const myTeam = players.find((p: any) => p.Subject === me)?.TeamID;
   return {
-    id: m.MatchID, phase: 'ingame', mapId: mapId(m), queue: m.MatchmakingData?.QueueID ?? '',
+    id: m.MatchID, phase: 'ingame', mapId: mapId(m), queue: m.MatchmakingData?.QueueID ?? '', server: serverCity(m.GamePodID),
     players: myTeam === undefined ? [] : toPlayers(players, me, myTeam),
   };
 }

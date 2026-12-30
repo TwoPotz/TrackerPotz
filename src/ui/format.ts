@@ -11,3 +11,7 @@ export function ago(ms: number): string {
   if (min < 60) return `${min}m ago`;
   return min < 1440 ? `${Math.floor(min / 60)}h ago` : `${Math.floor(min / 1440)}d ago`;
 }
+
+/** The line under the map name: mode and server, or what is going on if Riot gives neither. */
+export const matchLine = ({ queue, server }: { queue: string; server?: string }, phase: string) =>
+  [QUEUES[queue] ?? queue, server && `${server} server`].filter(Boolean).join(' · ') || phase;

@@ -4,7 +4,7 @@ import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
 import type { Parties } from '../riot/parties';
 import { RECENT_MATCHES } from '../riot/stats';
-import { fmt, QUEUES } from './format';
+import { fmt, matchLine } from './format';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
 import { rowLabel, samePlayer, shownStreak, teamAverage, type StatsState } from './teamStats';
@@ -34,7 +34,7 @@ export const Team = memo(function Team({ match, stats, parties, content }: Props
   const body = (
     <>
       <MatchHeader
-        mapId={match.mapId} phase={match.phase} queue={match.queue} content={content}
+        mapId={match.mapId} queue={match.queue} server={match.server} content={content}
         ourKd={ours.kd === null ? null : fmt(ours.kd, 2)} ourTier={ours.tier}
         theirKd={theirs.kd === null ? null : fmt(theirs.kd, 2)} theirTier={theirs.tier}
       />
@@ -63,12 +63,12 @@ const SideHead = memo(function SideHead({ enemy }: { enemy: boolean }) {
   );
 });
 
-type HeaderProps = Pick<LiveMatch, 'mapId' | 'phase' | 'queue'> & {
+type HeaderProps = Pick<LiveMatch, 'mapId' | 'queue' | 'server'> & {
   content: Content; ourKd: string | null; theirKd: string | null; ourTier: number | null; theirTier: number | null;
 };
 
 /** The averages come already rounded, so a change too small to see doesn't render it again. */
-const MatchHeader = memo(function MatchHeader({ mapId, phase, queue, content, ourKd, theirKd, ourTier, theirTier }: HeaderProps) {
+const MatchHeader = memo(function MatchHeader({ mapId, queue, server, content, ourKd, theirKd, ourTier, theirTier }: HeaderProps) {
   const map = content.maps[mapId];
   const spoken = (team: string, kd: string | null, tier: number | null) => {
     const facts = [kd && `K/D ${kd}`, tier && content.tiers[tier]?.name].filter(Boolean);
@@ -82,7 +82,7 @@ const MatchHeader = memo(function MatchHeader({ mapId, phase, queue, content, ou
       <View style={s.who} accessible>
         <T style={s.map} numberOfLines={1}>{map?.name ?? 'Valorant'}</T>
         <T style={s.phase} numberOfLines={1}>
-          {[phase === 'pregame' ? 'Agent select' : 'In game', QUEUES[queue] ?? queue].filter(Boolean).join(' · ')}
+          {matchLine({ queue, server }, 'In game')}
         </T>
       </View>
       {averages.length ? (

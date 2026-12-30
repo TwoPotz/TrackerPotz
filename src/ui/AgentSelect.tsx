@@ -5,7 +5,7 @@ import type { LiveMatch, Player } from '../riot/live';
 import type { Parties } from '../riot/parties';
 import { RECENT_MATCHES } from '../riot/stats';
 import { isForeground, onForeground } from './foreground';
-import { fmt, QUEUES } from './format';
+import { fmt, matchLine } from './format';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
 import type { StatsState } from './Team';
@@ -35,7 +35,7 @@ export function AgentSelect({ match, starting = false, stats, parties, content, 
         <View style={s.fill}>
           <T style={s.map} numberOfLines={1}>{map?.name ?? 'Valorant'}</T>
           <T style={s.sub} numberOfLines={1}>
-            {['Agent select', QUEUES[match.queue] ?? match.queue].filter(Boolean).join(' · ')}
+            {matchLine(match, 'Agent select')}
           </T>
         </View>
         <View style={s.status}>

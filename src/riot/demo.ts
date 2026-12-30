@@ -8,7 +8,7 @@ const mate = (puuid: string, name: string | null, agentId: string, enemy = false
   ({ puuid, name, agentId, enemy, isMe: puuid === 'me', hidden: name === null });
 
 export const DEMO_MATCH: LiveMatch = {
-  id: 'demo', phase: 'ingame', mapId: 'ascent', queue: 'competitive',
+  id: 'demo', phase: 'ingame', mapId: 'ascent', queue: 'competitive', server: 'Mexico City',
   players: [
     mate('me', 'You#LAN', 'jett'), mate('b', 'Bruma#1234', 'sova'), mate('c', 'QuiteALongName#LAS', 'killjoy'),
     mate('d', null, 'omen'), mate('e', 'Kiro#EUW', 'sage'),
@@ -19,7 +19,7 @@ export const DEMO_MATCH: LiveMatch = {
 const pick = (state: Pick, tier: number, p: ReturnType<typeof mate>) => ({ ...p, pick: state, tier });
 /** Agent select, with allies only: three locked, one hovering an agent and one still choosing. */
 export const DEMO_AGENT_SELECT: LiveMatch = {
-  id: 'demo-select', phase: 'pregame', mapId: 'ascent', queue: 'competitive',
+  id: 'demo-select', phase: 'pregame', mapId: 'ascent', queue: 'competitive', server: 'Mexico City',
   players: [
     pick('hovering', 16, mate('me', 'You#LAN', 'jett')), pick('locked', 13, mate('b', 'Bruma#1234', 'sova')),
     pick('locked', 18, mate('c', 'QuiteALongName#LAS', 'killjoy')), pick('locked', 16, mate('d', null, 'omen')),
