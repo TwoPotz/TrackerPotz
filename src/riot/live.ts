@@ -16,6 +16,8 @@ export type Player = {
   hidden: boolean;
   agentId: string;
   name: string | null;
+  /** Queued with me: Riot says so. Absent if I'm on my own. */
+  mine?: true;
   /** Account level, unless the player hides it: Valorant has a setting for it, separate from the name's. */
   level?: number;
   /** Agent select only. */
@@ -101,12 +103,12 @@ export function parseCore(m: any, me: string): LiveMatch {
   };
 }
 
-/** Who is in my party, asked once per match and only if a teammate is hidden. */
+/** Who is in my party, asked once per match. */
 export type MyParty = { matchId: string; members: Set<string> };
 
-/** Shows the names of my own party, even if hidden. Enemies are left out: in custom games the whole lobby is one party. */
-async function revealMyParty(api: RiotApi, me: string, live: LiveMatch, mine: MyParty): Promise<LiveMatch> {
-  if (!live.players.some((p) => p.hidden && !p.enemy)) return live;
+/** Marks my own party and shows their names, even if hidden. Enemies are left out: in custom games the whole lobby is one party. */
+async function markMyParty(api: RiotApi, me: string, live: LiveMatch, mine: MyParty): Promise<LiveMatch> {
+  if (live.players.filter((p) => !p.enemy).length < 2) return live;
   if (mine.matchId !== live.id) {
     try {
       const id = (await api.partyPlayer())?.CurrentPartyID;
@@ -116,13 +118,17 @@ async function revealMyParty(api: RiotApi, me: string, live: LiveMatch, mine: My
       mine.matchId = live.id;
     } catch (e) {
       if (e instanceof HttpError && e.expired) throw e;
-      // They stay hidden for now, and the next poll asks again.
+      // Without it they stay hidden for now, and the next poll asks again.
       return live;
     }
   }
+  const ours = live.players.filter((p) => !p.enemy && mine.members.has(p.puuid));
+  if (ours.length < 2) return live;
+  // A custom game has no queue, and there the party is the whole lobby.
+  const queued = live.queue !== '';
   return {
     ...live,
-    players: live.players.map((p) => (p.hidden && !p.enemy && mine.members.has(p.puuid) ? { ...p, hidden: false } : p)),
+    players: live.players.map((p) => (ours.includes(p) ? { ...p, hidden: false, ...(queued && { mine: true as const }) } : p)),
   };
 }
 
@@ -138,7 +144,7 @@ export async function fetchLive(
   const found = await find(api, me, probe, previous);
   // A probe that only confirmed the previous match has nothing new to name.
   if (!found || found === previous) return found;
-  const live = await revealMyParty(api, me, found, mine);
+  const live = await markMyParty(api, me, found, mine);
 
   const missing = live.players.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
   if (missing.length) {

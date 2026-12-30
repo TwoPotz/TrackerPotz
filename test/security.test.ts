@@ -118,10 +118,10 @@ describe('hidden players', () => {
       down = false;
       expect(await poll()).toEqual(['me', 'friend']);
     });
-    it('is not asked for if no teammate is hidden', async () => {
+    it('is not asked for without teammates', async () => {
       const { api, poll } = party(['me'], { coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS',
-        Players: [player('me', 'Blue', false), player('ally', 'Blue', false), player('rival', 'Red', true)] }) });
-      expect(await poll()).toEqual(['me', 'ally']);
+        Players: [player('me', 'me', false), player('rival', 'rival', true)] }) });
+      expect(await poll()).toEqual(['me']);
       expect(api.partyPlayer).not.toHaveBeenCalled();
     });
   });

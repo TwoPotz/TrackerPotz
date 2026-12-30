@@ -46,7 +46,8 @@ function app() {
   const loader = new StatsLoader(api);
   const names = new Map<string, string>();
   const me = uid(riot.me);
-  const live = () => run(fetchLive(api, me, names));
+  const mine = { matchId: '', members: new Set<string>() };
+  const live = () => run(fetchLive(api, me, names, 'full', null, mine));
   const stats = (label: string): Promise<Stats> => run(loader.load(uid(label)));
   /** One poll that waits for everyone's stats. */
   const poll = async () => {

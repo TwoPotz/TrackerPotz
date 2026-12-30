@@ -20,6 +20,7 @@ import { useKeepAwake } from './keepAwake';
 import { Radar } from './motion';
 import { canOpen } from './teamStats';
 import { C, F } from './theme';
+import { useSharedMatches } from './useSharedMatches';
 import { useStats } from './useStats';
 
 type Props = { api: RiotApi; loader: StatsLoader; me: string; content: Content; onExpired: () => void;
@@ -46,9 +47,10 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
   const retryStats = useRef(retry);
   retryStats.current = retry;
 
-  // `stats` changes whenever another player's recent matches finish loading.
+  // `stats` and `shared` change whenever another match finishes loading.
+  const shared = useSharedMatches(api, loader, match, onExpired);
   const [tracker] = useState(() => new PartyTracker());
-  const parties = useMemo(() => (match ? tracker.update(match, loader.loaded) : {}), [match, stats, loader, tracker]);
+  const parties = useMemo(() => (match ? tracker.update(match, loader.loaded) : {}), [match, stats, shared, loader, tracker]);
   const scout = useMemo(() => (match?.phase !== 'pregame' ? null : scoutTeam({
     match, stats, loaded: loader.loaded, content, meLocked: match.players.some((p) => p.isMe && p.pick === 'locked'),
   })), [match, stats, loader, content]);
