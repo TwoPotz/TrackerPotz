@@ -1,0 +1,48 @@
+# Publica la app en tu cuenta de Expo para abrirla en Expo Go sin usar un PC.
+name: Publicar en Expo Go
+on:
+  push:
+    branches: [main, claude/gracious-brown-vxigv1]
+    paths-ignore: ['desktop/**', '.github/workflows/desktop.yml', '*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - name: Falta el token
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::Sin publicar. Crea el secreto EXPO_TOKEN y vuelve a ejecutar este workflow."
+      - name: Publicar
+        if: env.HAS_TOKEN == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_NO_VCS: 1
+        run: |
+          eas() { npx --yes --ignore-scripts eas-cli@28.5.0 "$@"; }
+          eas init --force --non-interactive
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.updates = { url: 'https://u.expo.dev/' + app.expo.extra.eas.projectId };
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+          eas update --branch preview --environment preview --platform ios --message "$GITHUB_SHA" --non-interactive

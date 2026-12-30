@@ -1,0 +1,43 @@
+name: App de PC
+on:
+  push:
+    branches: [main, claude/gracious-brown-vxigv1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - run: npm run desktop:build
+      - run: cargo test --release
+        working-directory: desktop/src-tauri
+      - name: Prueba del .exe
+        shell: pwsh
+        run: |
+          Copy-Item desktop/src-tauri/target/release/trackerpotz.exe TrackerPotz.exe
+          ./desktop/test/smoke.ps1 -Exe (Resolve-Path TrackerPotz.exe).Path
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackerPotz-portable
+          path: TrackerPotz.exe
+          if-no-files-found: error

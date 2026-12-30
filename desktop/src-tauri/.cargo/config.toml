@@ -1,0 +1,3 @@
+# El .exe portable no debe depender del runtime de Visual C++.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

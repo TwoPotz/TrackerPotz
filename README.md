@@ -1,1 +1,123 @@
+<div align="center">
+
+<img src="assets/logo.png" width="120" alt="TrackerPotz logo">
+
 # TrackerPotz
+
+**Live match stats for Valorant, on iPhone and as a portable Windows app.**
+
+[![iPhone](https://github.com/TwoPotz/TrackerPotz/actions/workflows/publish.yml/badge.svg)](https://github.com/TwoPotz/TrackerPotz/actions/workflows/publish.yml)
+[![Windows](https://github.com/TwoPotz/TrackerPotz/actions/workflows/desktop.yml/badge.svg)](https://github.com/TwoPotz/TrackerPotz/actions/workflows/desktop.yml)
+
+TypeScript · React Native · Expo · Rust · Tauri 2 · GitHub Actions
+
+</div>
+
+TrackerPotz shows both teams of your current match on one screen: agent, rank, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
+
+One TypeScript codebase drives both apps. The iPhone version needs nothing running on the PC. The Windows version is a single 4.6 MB `.exe`.
+
+| Live game | Career | Match detail |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/live.png" width="250" alt="Both teams with rank, K/D, headshot and win rate"> | <img src="docs/screenshots/career.png" width="250" alt="Rank card, averages and insights"> | <img src="docs/screenshots/match.png" width="250" alt="Scoreboard and round history of one match"> |
+
+<sub>Screenshots use the built-in demo data.</sub>
+
+## Features
+
+- **Live game.** Finds your match and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
+- **Career.** Current and peak rank, averages, streak, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
+- **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %.
+- **Privacy by design.** Players who hide their name appear as "Hidden", and the app never requests their name.
+- **Demo mode.** Explore the interface without a Riot account.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Shared UI and stats logic<br/>React Native + TypeScript"]
+    UI --> T{"Transport"}
+    T -->|iPhone| F["fetch"]
+    T -->|Windows| R["Rust command<br/>host and method allowlist"]
+    F --> API["Riot game servers"]
+    R --> API
+    W["Riot sign-in page<br/>WebView"] -->|session, iPhone| UI
+    L["Riot Client<br/>local API"] -->|session, Windows| UI
+```
+
+The two platforms differ only in how they get a session and send requests. Metro picks the right file by extension (`transport.ts` or `transport.web.ts`), so the screens and the stats code are shared.
+
+| Path | Contents |
+|---|---|
+| `src/riot/` | Authentication, API client, live match, stats, career |
+| `src/ui/` | Screens and components |
+| `App.tsx`, `App.web.tsx` | iPhone and Windows entry points |
+| `desktop/src-tauri/` | Rust side of the Windows app |
+| `test/`, `desktop/test/` | Unit tests, Riot Client simulator and Windows smoke test |
+
+## Engineering decisions
+
+**Rate limits.** Loading ten players means up to 50 match downloads. Players load one at a time, allies first, and each match is fetched once even when several players share it. Only the fields the app uses stay in memory.
+
+**A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops.
+
+**Tests against the real binary.** CI builds the `.exe`, runs it on Windows against a simulated Riot Client, and fails if it crashes, keeps polling while minimized or doesn't resume.
+
+| Windows app, idle on its waiting screen | Measured in CI |
+|---|---|
+| Executable size | 4.6 MB |
+| Private memory, WebView2 included | 102 MB |
+| CPU | 0.07 % |
+| Requests to the Riot Client while minimized (35 s) | 0 |
+
+## Security
+
+- **Passwords.** You sign in on Riot's own page or in the Riot Client. The app doesn't read or store your password.
+- **Tokens.** The app keeps them in memory and sends them only to Riot. On iPhone, the WebView stores Riot's session cookie.
+- **Least privilege on Windows.** The interface can't make network requests itself. Rust accepts only HTTPS to Riot's game servers and the public asset catalog, blocks redirects, and allows only `GET` plus the one `PUT` that Riot uses to look up names.
+- **Self-signed certificate.** The Riot Client's local API uses one, so validation is off only in a separate client that talks to `127.0.0.1`.
+- **Read-only.** No call changes the account or the match. The app doesn't read game memory or draw an overlay.
+
+## Install
+
+### Windows
+
+<img src="docs/screenshots/desktop.png" width="300" alt="The Windows app showing both teams">
+
+1. Open the latest successful run of [App de PC](https://github.com/TwoPotz/TrackerPotz/actions/workflows/desktop.yml) and download **TrackerPotz-portable**. You need to be signed in to GitHub.
+2. Extract and run `TrackerPotz.exe`. SmartScreen may warn you because the file isn't signed.
+3. Open Valorant. The app follows whichever account is signed in to the Riot Client.
+
+It needs WebView2, included in Windows 11 and up-to-date Windows 10, which keeps its cache in `%LOCALAPPDATA%\dev.twopotz.trackerpotz`.
+
+### iPhone
+
+The app runs in Expo Go and is published from your own fork, with no Mac or PC.
+
+1. Create an account at [expo.dev](https://expo.dev), install **Expo Go** and sign in.
+2. Fork this repository and enable Actions in your fork.
+3. Create an Expo access token and save it in your fork as the Actions secret `EXPO_TOKEN`.
+4. Run the **Publicar en Expo Go** workflow, then open TrackerPotz from your projects in Expo Go.
+
+## Development
+
+Requires Node 22. The Windows build also needs Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
+```sh
+npm ci
+npm start               # iPhone, through Expo Go
+npm test                # unit tests
+npm run typecheck
+npm run desktop:build   # portable .exe, on Windows
+```
+
+## Status and limits
+
+- Sign-in and Career are confirmed on a real iPhone. Live game has been tested with simulated Riot responses, not yet in a real match.
+- The Windows app has been tested against a simulated Riot Client, not yet with Valorant running.
+- Live stats cover each player's last five competitive matches, a small sample.
+
+> [!WARNING]
+> TrackerPotz uses Riot's internal API, which has no official support, with your real session. Riot could penalize your account.
+
+TrackerPotz isn't endorsed by Riot Games. Valorant and its assets belong to Riot Games. Agent, map and rank images come from [valorant-api.com](https://valorant-api.com).
