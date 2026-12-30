@@ -2,6 +2,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextP
 import type { CareerMatch } from '../riot/career';
 import type { Content } from '../riot/content';
 import type { ScoreRow, Scoreboard } from '../riot/scoreboard';
+import { PartyBadge } from './PartyBadge';
 import { ago, fmt, QUEUES, signed } from './format';
 import { C, F } from './theme';
 
@@ -52,6 +53,7 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
           {rows.map((r) => <Player key={r.key} r={r} color={SIDE_COLORS[side]} content={content} />)}
         </View>
       ))}
+      {groups.some((g) => g.rows.some((r) => r.party)) ? <T style={s.note}>Same number: queued together</T> : null}
       <T style={s.note}>Player names aren’t shown in match history</T>
     </ScrollView>
   );
@@ -83,7 +85,10 @@ function Player({ r, color, content }: { r: ScoreRow; color: string; content: Co
       <View style={[s.edge, { backgroundColor: color }]} />
       {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.who}>
-        <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
+        <View style={s.nameLine}>
+          <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
+          <PartyBadge party={r.party} />
+        </View>
         <T style={s.sub} numberOfLines={1}>{[r.isMe ? agent?.name : null, tier?.name ?? 'Unranked'].filter(Boolean).join(' · ')}</T>
       </View>
       <T style={[s.value, s.kda]}>{r.kills}/{r.deaths}/{r.assists}</T>
@@ -131,7 +136,8 @@ const s = StyleSheet.create({
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
   icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line, marginRight: 8 },
   who: { flex: 1 },
-  name: { color: C.text, fontSize: 15, fontWeight: '600' },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { flexShrink: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   sub: { color: C.dim, fontSize: 12 },
   value: { color: C.text, fontFamily: F.semi, fontSize: 18 },
   note: { color: C.dim, fontSize: 12, textAlign: 'center' },

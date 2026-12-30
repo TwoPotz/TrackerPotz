@@ -19,3 +19,10 @@ export const ExitIcon = ({ color, size = 20 }: Props) => (
     <Path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H10" stroke={color} {...line} />
   </Svg>
 );
+export const GroupIcon = ({ color, size = 16 }: Props) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Circle cx={9} cy={7} r={4.5} fill={color} />
+    <Path d="M1 21a8 8 0 0 1 16 0z" fill={color} />
+    <Path d="M15.500 3a4.500 4.500 0 0 1 0 8M19 14.500a8 8 0 0 1 4 6.500" stroke={color} {...line} strokeWidth={2.5} />
+  </Svg>
+);

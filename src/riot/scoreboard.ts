@@ -1,3 +1,4 @@
+import { numberRepeated } from './parties';
 import { computeStats } from './stats';
 
 export type ScoreRow = {
@@ -11,6 +12,8 @@ export type ScoreRow = {
   acs: number | null;
   adr: number | null;
   hs: number | null;
+  /** Players with the same number queued together. */
+  party: number | null;
 };
 export type Scoreboard = {
   minutes: number;
@@ -24,6 +27,8 @@ export type Scoreboard = {
 export function toScoreboard(d: any, me: string): Scoreboard {
   const players: any[] = (d.players ?? []).filter((p: any) => p.stats);
   const myTeam = players.find((p) => p.subject === me)?.teamId;
+  const deathmatch = d.matchInfo?.queueID === 'deathmatch';
+  const parties = numberRepeated(players.map((p) => (deathmatch ? undefined : p.partyId)));
   const row = (p: any, i: number): ScoreRow => {
     const rounds = p.stats.roundsPlayed;
     let damage = 0;
@@ -39,11 +44,12 @@ export function toScoreboard(d: any, me: string): Scoreboard {
       acs: rounds ? p.stats.score / rounds : null,
       adr: rounds && damage ? damage / rounds : null,
       hs: computeStats([d], p.subject).hs,
+      party: parties[players.indexOf(p)],
     };
   };
   const rows = (list: any[]) => [...list].sort((a, b) => b.stats.score - a.stats.score).map(row);
   const minutes = Math.round((d.matchInfo?.gameLengthMillis ?? 0) / 60_000);
-  if (d.matchInfo?.queueID === 'deathmatch') {
+  if (deathmatch) {
     return { minutes, groups: [{ side: 'all', rows: rows(players) }], rounds: [] };
   }
   return {

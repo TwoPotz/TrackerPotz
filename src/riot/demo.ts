@@ -2,6 +2,7 @@ import { toInsights, type Career, type CareerMatch, type CareerQueue } from './c
 import type { ScoreRow, Scoreboard } from './scoreboard';
 import type { Content } from './content';
 import type { LiveMatch } from './live';
+import type { Parties } from './parties';
 import type { Stats } from './stats';
 
 const mate = (puuid: string, name: string | null, agentId: string, enemy = false) =>
@@ -36,15 +37,17 @@ export const DEMO_STATS: Record<string, Stats> = {
   e: { tier: 0, matches: 0, kd: null, hs: null, win: null },
 };
 
+export const DEMO_PARTIES: Parties = { me: 1, b: 1, f: 2, h: 2, i: 2 };
+
 function demoScoreboard(m: Omit<CareerMatch, 'scoreboard'>): Scoreboard {
   const line = (key: string, agentId: string, tier: number, kills: number, deaths: number, acs: number): ScoreRow =>
-    ({ key, agentId, tier, kills, deaths, assists: 5, acs, adr: acs * 0.65, hs: 14 + (acs % 13), isMe: false });
-  const me: ScoreRow = { ...line('me', m.agentId, 16, m.kills, m.deaths, m.acs ?? 210), assists: m.assists, hs: m.hs, isMe: true };
+    ({ key, agentId, tier, kills, deaths, assists: 5, acs, adr: acs * 0.65, hs: 14 + (acs % 13), isMe: false, party: null });
+  const me: ScoreRow = { ...line('me', m.agentId, 16, m.kills, m.deaths, m.acs ?? 210), assists: m.assists, hs: m.hs, isMe: true, party: 1 };
   const others = ['sova', 'killjoy', 'omen', 'sage', 'jett'].filter((a) => a !== m.agentId).slice(0, 4);
   const byAcs = (rows: ScoreRow[]) => rows.sort((a, b) => (b.acs ?? 0) - (a.acs ?? 0));
-  const us = byAcs([me, ...others.map((a, i) => line(a, a, [13, 18, 16, 0][i], 18 - i * 3, 14 + i, 240 - i * 31))]);
-  const them = byAcs(['jett', 'sova', 'omen', 'sage', 'killjoy'].map((a, i) => line(`e${a}`, a, [16, 13, 18, 16, 13][i], 21 - i * 3, 15 + i, 251 - i * 27)));
-  if (!m.result) return { minutes: 9, groups: [{ side: 'all', rows: byAcs([...us, ...them]) }], rounds: [] };
+  const us = byAcs([me, ...others.map((a, i) => ({ ...line(a, a, [13, 18, 16, 0][i], 18 - i * 3, 14 + i, 240 - i * 31), party: i === 0 ? 1 : null }))]);
+  const them = byAcs(['jett', 'sova', 'omen', 'sage', 'killjoy'].map((a, i) => ({ ...line(`e${a}`, a, [16, 13, 18, 16, 13][i], 21 - i * 3, 15 + i, 251 - i * 27), party: i < 3 ? 2 : null })));
+  if (!m.result) return { minutes: 9, groups: [{ side: 'all', rows: byAcs([...us, ...them]).map((r) => ({ ...r, party: null })) }], rounds: [] };
   let [ours, theirs] = m.score.split('–').map(Number);
   const rounds: Scoreboard['rounds'] = [];
   // Alternates the rounds; the last one goes to the winner.
