@@ -59,8 +59,10 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
   );
 }
 
-/** A full match without overtime fits on one line. */
+/** A full match without overtime fits on one line, even on the narrowest iPhone (375 pt). */
 const PER_LINE = 24;
+/** Fixed, so rounds look the same whatever their number or the window width. */
+const ROUND_WIDTH = 13;
 
 /** Rounds won on top and lost below, so it doesn't rely on color alone. */
 function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
@@ -78,14 +80,22 @@ function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
           <View style={s.strip}>
             {rounds.slice(from, from + PER_LINE).map((r, i) => (
               <View key={i} style={s.round}>
-                <View style={[s.pip, r === 'us' && { backgroundColor: C.good }]} />
-                <View style={[s.pip, r === 'them' && { backgroundColor: C.bad }]} />
+                <Pip letter="W" color={C.good} on={r === 'us'} />
+                <Pip letter="L" color={C.bad} on={r === 'them'} />
                 <Text style={s.roundNumber} allowFontScaling={false}>{from + i + 1}</Text>
               </View>
             ))}
           </View>
         </View>
       ))}
+    </View>
+  );
+}
+
+function Pip({ letter, color, on }: { letter: string; color: string; on: boolean }) {
+  return (
+    <View style={[s.pip, on && { backgroundColor: color }]}>
+      {on ? <Text style={s.letter} allowFontScaling={false}>{letter}</Text> : null}
     </View>
   );
 }
@@ -135,9 +145,10 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', gap: 6 },
   sides: { gap: 3 },
   sideLabel: { height: 14, fontSize: 11, lineHeight: 14, fontWeight: '600' },
-  strip: { flex: 1, flexDirection: 'row' },
-  round: { width: `${100 / PER_LINE}%`, paddingHorizontal: 1, gap: 3 },
-  pip: { height: 14, borderRadius: 3, backgroundColor: C.card },
+  strip: { flexDirection: 'row' },
+  round: { width: ROUND_WIDTH, flexShrink: 0, gap: 3 },
+  pip: { height: 14, marginHorizontal: 1, borderRadius: 3, backgroundColor: C.card },
+  letter: { color: C.bg, fontFamily: F.bold, fontSize: 12, lineHeight: 14, textAlign: 'center' },
   roundNumber: { color: C.dim, fontSize: 9, textAlign: 'center' },
   group: { paddingHorizontal: 12, gap: 5 },
   groupHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8 },
