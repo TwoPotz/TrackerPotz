@@ -47,7 +47,7 @@ function demoScoreboard(m: Omit<CareerMatch, 'scoreboard'>): Scoreboard {
   if (!m.result) return { minutes: 9, groups: [{ side: 'all', rows: byAcs([...us, ...them]) }], rounds: [] };
   let [ours, theirs] = m.score.split('–').map(Number);
   const rounds: Scoreboard['rounds'] = [];
-  // Reparte las rondas de forma alterna; la última es del ganador.
+  // Alternates the rounds; the last one goes to the winner.
   while (ours + theirs > 0) {
     const mine = ours >= theirs;
     rounds.unshift(mine ? 'us' : 'them');
@@ -93,7 +93,7 @@ export function demoCareer(queue: CareerQueue): Career {
   };
 }
 
-/** Los datos de la demo son inventados, pero los iconos son los del juego. */
+/** The demo data is made up, but the icons are the game's own. */
 export function withRealIcons(real: Content): Content {
   const icons = new Map(Object.values(real.agents).map((a) => [a.name, a.icon]));
   const images = new Map(Object.values(real.maps).map((m) => [m.name, m.image]));

@@ -1,6 +1,6 @@
 import { listen } from '@tauri-apps/api/event';
 
-// WebView2 no cambia document.visibilityState al minimizar, así que lo avisa Rust.
+// WebView2 doesn't change document.visibilityState when minimized, so Rust reports it.
 let foreground = true;
 const listeners = new Set<(foreground: boolean) => void>();
 listen<boolean>('minimized', ({ payload }) => {

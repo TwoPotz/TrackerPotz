@@ -11,6 +11,10 @@
 
 TypeScript · React Native · Expo · Rust · Tauri 2 · GitHub Actions
 
+<a href="https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe"><img src="docs/download.svg" width="290" alt="Download TrackerPotz.exe for Windows"></a>
+
+[Install on iPhone](#iphone)
+
 </div>
 
 TrackerPotz shows both teams of your current match on one screen: agent, rank, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
@@ -61,7 +65,7 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 **A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops.
 
-**Tests against the real binary.** CI builds the `.exe`, runs it on Windows against a simulated Riot Client, and fails if it crashes, keeps polling while minimized or doesn't resume.
+**Tests against the real binary.** CI builds the `.exe`, runs it on Windows against a simulated Riot Client, and fails if it crashes, keeps polling while minimized or doesn't resume. Only a build that passes is released.
 
 | Windows app, idle on its waiting screen | Measured in CI |
 |---|---|
@@ -84,9 +88,11 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 <img src="docs/screenshots/desktop.png" width="300" alt="The Windows app showing both teams">
 
-1. Open the latest successful run of [App de PC](https://github.com/TwoPotz/TrackerPotz/actions/workflows/desktop.yml) and download **TrackerPotz-portable**. You need to be signed in to GitHub.
-2. Extract and run `TrackerPotz.exe`. SmartScreen may warn you because the file isn't signed.
+1. Download `TrackerPotz.exe` with the button below. There is no installer.
+2. Run it. SmartScreen may warn you because the file isn't signed.
 3. Open Valorant. The app follows whichever account is signed in to the Riot Client.
+
+<a href="https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe"><img src="docs/download.svg" width="290" alt="Download TrackerPotz.exe for Windows"></a>
 
 It needs WebView2, included in Windows 11 and up-to-date Windows 10, which keeps its cache in `%LOCALAPPDATA%\dev.twopotz.trackerpotz`.
 
@@ -97,7 +103,7 @@ The app runs in Expo Go and is published from your own fork, with no Mac or PC.
 1. Create an account at [expo.dev](https://expo.dev), install **Expo Go** and sign in.
 2. Fork this repository and enable Actions in your fork.
 3. Create an Expo access token and save it in your fork as the Actions secret `EXPO_TOKEN`.
-4. Run the **Publicar en Expo Go** workflow, then open TrackerPotz from your projects in Expo Go.
+4. Run the **iPhone app** workflow, then open TrackerPotz from your projects in Expo Go.
 
 ## Development
 

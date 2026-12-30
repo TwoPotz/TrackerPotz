@@ -57,7 +57,7 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
   );
 }
 
-/** Tus rondas arriba y las del rival abajo, para que no dependa solo del color. */
+/** Your rounds on top and the enemy's below, so it doesn't rely on color alone. */
 function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
   const won = rounds.filter((r) => r === 'us').length;
   return (
@@ -94,7 +94,7 @@ function Player({ r, color, content }: { r: ScoreRow; color: string; content: Co
   );
 }
 
-/** Las columnas son fijas: se limita el tamaño de texto del sistema. */
+/** The columns are fixed, so system text scaling is capped. */
 function T(props: TextProps) {
   return <Text maxFontSizeMultiplier={1.15} {...props} />;
 }

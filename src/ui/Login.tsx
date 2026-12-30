@@ -6,7 +6,7 @@ import { C } from './theme';
 
 type Props = { logout: boolean; onTokens: (t: Tokens) => void; onCancel: () => void };
 
-/** Página real de Riot. La app solo observa la URL final; no inyecta JS ni lee el formulario. */
+/** Riot's real page. The app only watches the final URL; it injects no JS and never reads the form. */
 export function Login({ logout, onTokens, onCancel }: Props) {
   const [url, setUrl] = useState(logout ? LOGOUT_URL : AUTHORIZE_URL);
   const [host, setHost] = useState('auth.riotgames.com');
@@ -32,7 +32,7 @@ export function Login({ logout, onTokens, onCancel }: Props) {
       <WebView
         source={{ uri: url }}
         originWhitelist={['https://*']}
-        // Devolver false evita que el token llegue a cargarse en la web de destino.
+        // Returning false keeps the token from ever loading in the destination site.
         onShouldStartLoadWithRequest={(r) => !capture(r.url)}
         onNavigationStateChange={(n) => {
           capture(n.url);

@@ -7,7 +7,7 @@ type Point = { label: string; acs: number };
 const H = 120;
 const PAD = 8;
 
-/** Una sola serie, de la partida más antigua a la más reciente. Tocar o arrastrar muestra cada valor. */
+/** A single series, oldest match to newest. Tap or drag to see each value. */
 export function AcsChart({ points }: { points: Point[] }) {
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);

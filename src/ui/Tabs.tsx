@@ -7,7 +7,7 @@ import { C } from './theme';
 type Tab = 'live' | 'career';
 type Props = { inMatch: boolean; live: ReactNode; career: (active: boolean) => ReactNode };
 
-/** Ambas pestañas siguen montadas: la partida se consulta también mientras miras Career. */
+/** Both tabs stay mounted: the match keeps updating while you look at Career. */
 export function Tabs({ inMatch, live, career }: Props) {
   const [tab, setTab] = useState<Tab>('live');
   const { bottom } = useSafeAreaInsets();

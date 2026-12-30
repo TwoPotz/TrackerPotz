@@ -1,5 +1,5 @@
-# Publica la app en tu cuenta de Expo para abrirla en Expo Go sin usar un PC.
-name: Publicar en Expo Go
+# Publishes the app to your Expo account so you can open it in Expo Go without a computer.
+name: iPhone app
 on:
   push:
     branches: [main, claude/gracious-brown-vxigv1]
@@ -28,10 +28,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
-      - name: Falta el token
+      - name: Missing token
         if: env.HAS_TOKEN != 'true'
-        run: echo "::warning::Sin publicar. Crea el secreto EXPO_TOKEN y vuelve a ejecutar este workflow."
-      - name: Publicar
+        run: echo "::warning::Not published. Create the EXPO_TOKEN secret and run this workflow again."
+      - name: Publish
         if: env.HAS_TOKEN == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

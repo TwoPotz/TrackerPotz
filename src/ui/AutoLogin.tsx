@@ -7,8 +7,8 @@ const TIMEOUT_MS = 12_000;
 type Props = { onTokens: (t: Tokens) => void; onFail: () => void };
 
 /**
- * Prueba si la cookie de Riot que guarda el WebView sigue viva. Si lo está, Riot redirige con un
- * token nuevo sin pedir nada; si no, se abandona y queda el login normal.
+ * Checks whether the Riot cookie kept by the WebView is still alive. If so, Riot redirects with a
+ * new token without asking for anything; if not, it gives up and leaves the normal sign-in.
  */
 export function AutoLogin({ onTokens, onFail }: Props) {
   const done = useRef(false);

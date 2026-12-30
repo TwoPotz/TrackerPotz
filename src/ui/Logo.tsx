@@ -2,7 +2,7 @@ import { Image } from 'react-native';
 
 const RATIO = 690 / 567;
 
-/** Logo de TwoBotz. */
+/** TwoBotz logo. */
 export function Logo({ width }: { width: number }) {
   return (
     <Image

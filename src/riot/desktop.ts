@@ -4,7 +4,7 @@ import { http } from './http';
 
 type LocalSession = { accessToken: string; entitlement: string; puuid: string; region: string };
 
-/** Sesión abierta en el Riot Client, o null si Valorant está cerrado. */
+/** Session open in the Riot Client, or null if Valorant is closed. */
 export async function desktopSession(): Promise<Session | null> {
   const local = await invoke<LocalSession | null>('local_session');
   if (!local) return null;
@@ -14,6 +14,6 @@ export async function desktopSession(): Promise<Session | null> {
   return { ...local, shard: shardFor(local.region), clientVersion };
 }
 
-/** Solo hay que reiniciar la vista si cambió la cuenta o la región; el token rota sin aviso. */
+/** The view only needs a restart if the account or region changed; the token rotates silently. */
 export const sameAccount = (a: Session | null, b: Session | null) =>
   a?.puuid === b?.puuid && a?.region === b?.region;

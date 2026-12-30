@@ -1,2 +1,2 @@
-/** En PC no se impide la suspensión del equipo. */
+/** On Windows the computer is allowed to sleep. */
 export function useKeepAwake() {}

@@ -4,7 +4,7 @@ import type { Session } from './auth';
 const CLIENT_PLATFORM =
   'ew0KCSJwbGF0Zm9ybVR5cGUiOiAiUEMiLA0KCSJwbGF0Zm9ybU9TIjogIldpbmRvd3MiLA0KCSJwbGF0Zm9ybU9TVmVyc2lvbiI6ICIxMC4wLjE5MDQyLjEuMjU2LjY0Yml0IiwNCgkicGxhdGZvcm1DaGlwc2V0IjogIlVua25vd24iDQp9';
 
-/** Solo lectura. No hay aquí ninguna llamada que modifique la cuenta o la partida. */
+/** Read-only. No call here changes the account or the match. */
 export function riotApi(s: Session) {
   const headers = {
     Authorization: `Bearer ${s.accessToken}`,
