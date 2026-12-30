@@ -4,52 +4,66 @@ import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { Session } from './src/riot/auth';
-import { desktopSession, sameAccount } from './src/riot/desktop';
+import { desktopSession, type DesktopSession } from './src/riot/desktop';
 import { isForeground, onForeground } from './src/ui/foreground';
 import { Demo } from './src/ui/Demo';
 import { Main } from './src/ui/Main';
+import { Pin } from './src/ui/Pin';
 import { Waiting } from './src/ui/Waiting';
 import { C } from './src/ui/theme';
 
-const CHECK_MS = 15_000;
+/** Quicker while waiting, to notice Valorant opening. Each check is at most one request to this computer. */
+const CHECK_MS = { waiting: 5_000, open: 15_000 };
 
 /** Windows version: follows the account signed in to the Riot Client, with no sign-in of its own. */
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<DesktopSession | null>(null);
   const [error, setError] = useState<string>();
   const [demo, setDemo] = useState(false);
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
-  const renew = useRef(false);
+  const expired = useRef(() => {});
 
   useEffect(() => {
     let alive = true;
     let busy = false;
+    let renew = false;
+    let current: DesktopSession | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
       // Nothing is requested while the window is minimized.
-      if (busy || !isForeground()) return;
+      if (busy || !alive || !isForeground()) return;
       busy = true;
+      clearTimeout(timer);
       try {
-        const next = await desktopSession();
+        const next = await desktopSession(current, renew);
         if (!alive) return;
+        if (next !== current) renew = false;
+        current = next;
         setError(undefined);
-        const force = renew.current;
-        renew.current = false;
-        setSession((prev) => (!force && sameAccount(prev, next) ? prev : next));
+        setSession(next);
       } catch (e) {
+        // A slow answer isn't a closed game: the current match stays on screen.
         if (alive) setError(e instanceof Error ? e.message : String(e));
       } finally {
         busy = false;
+        if (alive && isForeground()) timer = setTimeout(check, current ? CHECK_MS.open : CHECK_MS.waiting);
       }
     };
+    // Riot rejected the token: ask for the new one now, and keep asking on each check until it changes.
+    expired.current = () => {
+      if (renew) return;
+      renew = true;
+      check();
+    };
     check();
-    const timer = setInterval(check, CHECK_MS);
-    const unsubscribe = onForeground((foreground) => { if (foreground) check(); });
-    return () => { alive = false; clearInterval(timer); unsubscribe(); };
+    const unsubscribe = onForeground((foreground) => {
+      if (foreground) check();
+      else clearTimeout(timer);
+    });
+    return () => { alive = false; clearTimeout(timer); unsubscribe(); };
   }, []);
 
-  // The Riot Client renews the token by itself; the next check picks it up.
-  const onExpired = useCallback(() => { renew.current = true; }, []);
+  const onExpired = useCallback(() => expired.current(), []);
 
   if (!fontsLoaded && !fontError) return <View style={s.fill} />;
   return (
@@ -58,6 +72,7 @@ export default function App() {
         {demo ? <Demo onExit={() => setDemo(false)} />
           : session ? <Main key={session.puuid} session={session} onExpired={onExpired} />
           : <Waiting error={error} onDemo={() => setDemo(true)} />}
+        <Pin />
       </View>
     </SafeAreaProvider>
   );
