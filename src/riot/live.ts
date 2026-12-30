@@ -13,6 +13,8 @@ export type Player = {
   hidden: boolean;
   agentId: string;
   name: string | null;
+  /** Account level, unless the player hides it: Valorant has a setting for it, separate from the name's. */
+  level?: number;
   /** Agent select only. */
   pick?: Pick;
   /** Rank sent with agent select, if any. It fills in until the player's stats load. */
@@ -49,6 +51,8 @@ function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
         hidden: !isMe && p.PlayerIdentity?.Incognito !== false,
         agentId: String(p.CharacterID ?? '').toLowerCase(),
         name: null,
+        level: p.PlayerIdentity?.AccountLevel > 0 && (isMe || p.PlayerIdentity.HideAccountLevel === false)
+          ? p.PlayerIdentity.AccountLevel : undefined,
       };
     })
     .sort((a, b) => Number(a.enemy) - Number(b.enemy) || Number(b.isMe) - Number(a.isMe));

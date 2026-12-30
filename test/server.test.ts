@@ -3,7 +3,7 @@ import { parseCore, parsePregame } from '../src/riot/live';
 import { serverCity } from '../src/riot/server';
 import { matchLine } from '../src/ui/format';
 
-describe('match server', () => {
+describe('match details from Riot', () => {
   it('reads the city from every known form of the ID', () => {
     const cities = {
       'aresriot.aws-mia1-prod.latam-gp-miami-1': 'Miami',
@@ -28,6 +28,15 @@ describe('match server', () => {
     const GamePodID = 'aresriot.mia1.latam-gp-miami-1';
     expect(parsePregame({ ID: 'm', GamePodID }, 'me').server).toBe('Miami');
     expect(parseCore({ MatchID: 'm', GamePodID }, 'me').server).toBe('Miami');
+  });
+  it('comes with the level of each player, unless they hide it', () => {
+    const who = (Subject: string, over: object) => ({ Subject, TeamID: 'Blue', PlayerIdentity: { AccountLevel: 87, ...over } });
+    const { players } = parseCore({ MatchID: 'm', Players: [
+      who('me', { HideAccountLevel: true }), who('private', { Incognito: true, HideAccountLevel: false }),
+      who('hides', { Incognito: false, HideAccountLevel: true }), who('unknown', { Incognito: false }),
+    ] }, 'me');
+    expect(players.map((p) => [p.puuid, p.hidden, p.level]))
+      .toEqual([['me', false, 87], ['private', true, 87], ['hides', false, undefined], ['unknown', false, undefined]]);
   });
   it('goes next to the mode', () => {
     expect(matchLine({ queue: 'competitive', server: 'Miami' }, 'In game')).toBe('Competitive · Miami server');

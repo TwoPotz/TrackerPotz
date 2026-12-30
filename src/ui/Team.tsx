@@ -5,9 +5,10 @@ import type { LiveMatch, Player } from '../riot/live';
 import type { Parties } from '../riot/parties';
 import { RECENT_MATCHES } from '../riot/stats';
 import { fmt, matchLine } from './format';
+import { LevelBadge } from './LevelBadge';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
-import { rowLabel, samePlayer, shownStreak, teamAverage, type StatsState } from './teamStats';
+import { rowLabel, samePlayer, shownRr, shownStreak, teamAverage, type StatsState } from './teamStats';
 import { C, F } from './theme';
 
 export type { StatsState } from './teamStats';
@@ -129,10 +130,14 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   const tier = loaded && !(loading && loaded.tier === null) ? content.tiers[loaded.tier ?? 0] : null;
   const rank = loaded && !(loading && loaded.tier === null) ? tier?.name ?? 'Unranked' : null;
   const streak = shownStreak(p, loaded?.streak);
+  const rr = shownRr(p, stats);
   return (
     <View style={[s.row, p.isMe && s.mine]} accessible accessibilityLabel={rowLabel(p, stats, agent?.name ?? 'Picking agent', rank, party)}>
       <View style={[s.edge, { backgroundColor: p.enemy ? C.bad : C.good }]} />
-      {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
+      <View style={s.icon}>
+        {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.portrait} /> : null}
+        <LevelBadge level={p.level} />
+      </View>
       <View style={s.who}>
         <View style={s.nameLine}>
           <T style={[s.name, p.hidden && s.dim]} numberOfLines={1}>
@@ -148,7 +153,10 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
           ) : null}
         </View>
       </View>
-      {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : <View style={s.tier} />}
+      <View style={s.rank}>
+        {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : null}
+        {rr !== null ? <Text allowFontScaling={false} numberOfLines={1} style={s.rr}>{rr} RR</Text> : null}
+      </View>
       {stats === 'error' ? (
         <T style={s.retry}>Retrying…</T>
       ) : (
@@ -198,7 +206,8 @@ const s = StyleSheet.create({
   },
   mine: { backgroundColor: C.goodCard, borderColor: C.good },
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
-  icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line },
+  icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line, overflow: 'hidden' },
+  portrait: { width: '100%', height: '100%' },
   who: { flex: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, color: C.text, fontSize: 15, fontWeight: '600' },
@@ -206,7 +215,9 @@ const s = StyleSheet.create({
   dim: { color: C.dim },
   agent: { flexShrink: 1, color: C.dim, fontSize: 12 },
   streak: { flexShrink: 0, fontFamily: F.bold, fontSize: 13, lineHeight: 15 },
-  tier: { width: 24, height: 24 },
+  rank: { width: 38, alignItems: 'center', justifyContent: 'center' },
+  tier: { width: 22, height: 22 },
+  rr: { color: C.text, fontSize: 10, lineHeight: 12, fontWeight: '600' },
   stats: { flexDirection: 'row' },
   cell: { width: COL, alignItems: 'center', justifyContent: 'center' },
   bone: { width: 28, height: 12 },

@@ -17,7 +17,7 @@ TypeScript · React Native · Expo · Rust · Tauri 2 · GitHub Actions
 
 </div>
 
-TrackerPotz shows both teams of your current match on one screen: agent, rank, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
+TrackerPotz shows both teams of your current match on one screen: agent, rank, RR, account level, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
 
 One TypeScript codebase drives both apps. The iPhone version needs nothing running on the PC. The Windows version is a single 3.7 MB `.exe`.
 
@@ -34,7 +34,7 @@ One TypeScript codebase drives both apps. The iPhone version needs nothing runni
 - **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match it's inferred from recent games, because Riot doesn't share it.
 - **Career.** Current and peak rank, averages, streak, last session, rank progress, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
 - **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %. Tap a player for KAST, first kills, clutches and more.
-- **Privacy by design.** Players who hide their name appear as "Hidden", and the app never requests their name or links them to a named player's party.
+- **Privacy by design.** Players who hide their name appear as "Hidden" with their stats, and the app never requests their name or links them to a named player's party. It leaves out what could identify them, such as their exact RR from Immortal up, and it doesn't show the level of anyone who hides it.
 - **Demo mode.** Explore the interface without a Riot account.
 
 ## Architecture

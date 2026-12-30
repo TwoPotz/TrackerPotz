@@ -8,6 +8,8 @@ export const RECENT_MATCHES = 5;
 
 export type Stats = {
   tier: number | null;
+  /** After their latest ranked game; missing without a rank. */
+  rr?: number;
   matches: number;
   kd: number | null;
   hs: number | null;
@@ -25,7 +27,7 @@ const MAX_PLAYERS = 100;
 /** Longer than agent select, shorter than a match: stats this old are asked for again when the next match appears. */
 const STALE_MS = 10 * 60_000;
 
-export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier' | 'streak' | 'loading'> {
+export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier' | 'rr' | 'streak' | 'loading'> {
   let kills = 0, deaths = 0, head = 0, shots = 0, wins = 0, matches = 0;
   for (const d of details) {
     const p = d?.players?.find((x: any) => x.subject === puuid);
@@ -52,7 +54,7 @@ export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier' 
 
 type Entry = {
   /** Kept if a later request fails or is dropped, so trying again doesn't ask for it twice. */
-  recent?: { tier: number | null; ids: string[] };
+  recent?: { tier: number | null; rr?: number; ids: string[] };
   stats?: Stats | 'error';
   job?: Promise<Stats>;
   /** When the final stats arrived. */
@@ -143,13 +145,18 @@ export class StatsLoader {
       const updates = await this.request(`recent/${puuid}`,
         () => this.api.competitiveUpdates(puuid, RECENT_MATCHES).catch(rethrowUnless404), { owner: puuid, rank: order });
       const list: any[] = updates?.Matches ?? [];
-      entry.recent = { tier: list[0]?.TierAfterUpdate ?? null, ids: list.slice(0, RECENT_MATCHES).map((m) => m.MatchID) };
+      entry.recent = {
+        tier: list[0]?.TierAfterUpdate ?? null,
+        // Below Iron 1 (tier 3) there's no rank yet, so its RR means nothing.
+        rr: list[0]?.TierAfterUpdate >= 3 ? list[0].RankedRatingAfterUpdate : undefined,
+        ids: list.slice(0, RECENT_MATCHES).map((m) => m.MatchID),
+      };
     } else {
       await null; // `current` needs the job to be assigned.
     }
-    const { tier, ids } = entry.recent;
+    const { tier, rr, ids } = entry.recent;
     const details: any[] = ids.map((id) => this.matches.get(id));
-    const stats = (): Stats => ({ tier, ...computeStats(details, puuid) });
+    const stats = (): Stats => ({ tier, rr, ...computeStats(details, puuid) });
     // Dropped while the first request was on its way: what it brought is kept, but nothing else is requested.
     if (!current()) throw new DroppedError();
     // Stats already on screen stay until the new ones are complete.

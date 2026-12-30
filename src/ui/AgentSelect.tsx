@@ -6,9 +6,10 @@ import type { Parties } from '../riot/parties';
 import { RECENT_MATCHES } from '../riot/stats';
 import { isForeground, onForeground } from './foreground';
 import { fmt, matchLine } from './format';
+import { LevelBadge } from './LevelBadge';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
-import type { StatsState } from './Team';
+import { shownRr, type StatsState } from './teamStats';
 import { C, F } from './theme';
 
 type Props = {
@@ -106,6 +107,7 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   // Until the rank arrives, agent select's own does; a missing one doesn't mean unranked yet.
   const ranked = loaded?.tier ?? p.tier ?? (loaded && !loaded.loading ? 0 : null);
   const tier = ranked === null ? null : content.tiers[ranked];
+  const rr = shownRr(p, stats);
   const locked = p.pick === 'locked';
   const hovering = p.pick === 'hovering';
   return (
@@ -114,6 +116,7 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
         {agent?.icon && (locked || hovering)
           ? <Image source={{ uri: agent.icon }} style={[s.icon, hovering && s.faded]} />
           : <T style={s.unknown}>?</T>}
+        <LevelBadge level={p.level} />
       </View>
       <View style={s.fill}>
         <View style={s.nameLine}>
@@ -127,7 +130,10 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
         </T>
       </View>
       <View style={s.rank}>
-        {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : null}
+        <View style={s.tierLine}>
+          {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : null}
+          {rr !== null ? <T style={s.rr}>{rr} RR</T> : null}
+        </View>
         <T style={s.tierName} numberOfLines={1}>{tier?.name ?? (ranked === 0 ? 'Unranked' : '')}</T>
       </View>
       {loaded && !(loaded.loading && loaded.kd === null) ? (
@@ -185,8 +191,10 @@ const s = StyleSheet.create({
   dim: { color: C.dim },
   pick: { color: C.dim, fontSize: 12.5 },
   locked: { color: C.good, fontWeight: '600' },
-  rank: { width: 62, alignItems: 'center', textAlign: 'center' },
+  rank: { width: 66, alignItems: 'center', textAlign: 'center' },
   tier: { width: 24, height: 24 },
+  tierLine: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  rr: { color: C.text, fontSize: 11, fontWeight: '600' },
   tierName: { color: C.dim, fontSize: 11 },
   value: { color: C.text, fontFamily: F.semi, fontSize: 20, width: COL, textAlign: 'center' },
   bones: { flexDirection: 'row' },

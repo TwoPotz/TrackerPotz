@@ -3,7 +3,7 @@ import type { LiveMatch, Player } from '../src/riot/live';
 import { PartyTracker } from '../src/riot/parties';
 import type { Stats } from '../src/riot/stats';
 import { streakOf } from '../src/riot/streak';
-import { rowLabel, samePlayer, shownStreak, teamAverage } from '../src/ui/teamStats';
+import { rowLabel, samePlayer, shownRr, shownStreak, teamAverage } from '../src/ui/teamStats';
 
 const p = (puuid: string, over: Partial<Player> = {}): Player =>
   ({ puuid, enemy: false, hidden: false, isMe: false, agentId: 'jett', name: `${puuid}#1`, ...over });
@@ -101,6 +101,14 @@ describe('team screen', () => {
     expect(shownStreak(p('a'), 2)).toBeNull();
     expect(shownStreak(p('a'), -3)).toEqual({ won: false, count: 3 });
     expect(shownStreak(p('a', { hidden: true }), -3)).toBeNull();
+  });
+  it('shows the RR of hidden players only where no leaderboard could turn it into a name', () => {
+    const hidden = p('a', { hidden: true });
+    expect(shownRr(hidden, st({ rr: 54 }))).toBe(54);
+    expect(shownRr(hidden, st({ tier: 24, rr: 54 }))).toBeNull();
+    expect(shownRr(p('a'), st({ tier: 24, rr: 54 }))).toBe(54);
+    expect(shownRr(p('a'), st())).toBeNull();
+    expect(rowLabel(p('Ana', { level: 87 }), st({ rr: 0 }), 'Jett', 'Gold 2')).toMatch(/^Ana, level 87, Jett, Gold 2 0 RR,/);
   });
   it('describes each row in one sentence, without a hidden name', () => {
     expect(rowLabel(p('Ana', { isMe: true }), st({ streak: 4 }), 'Jett', 'Platinum 2', 1))

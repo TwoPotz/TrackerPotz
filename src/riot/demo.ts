@@ -4,8 +4,10 @@ import type { LiveMatch, Pick } from './live';
 import type { Parties } from './parties';
 import { computeStats, type Stats } from './stats';
 
+/** Two of them hide their level, one with their name and one without. */
+const LEVELS: Record<string, number> = { me: 143, b: 87, c: 312, d: 205, f: 64, h: 178, i: 421, j: 96 };
 const mate = (puuid: string, name: string | null, agentId: string, enemy = false) =>
-  ({ puuid, name, agentId, enemy, isMe: puuid === 'me', hidden: name === null });
+  ({ puuid, name, agentId, enemy, level: LEVELS[puuid], isMe: puuid === 'me', hidden: name === null });
 
 export const DEMO_MATCH: LiveMatch = {
   id: 'demo', phase: 'ingame', mapId: 'ascent', queue: 'competitive', server: 'Mexico City',
@@ -37,15 +39,15 @@ export const DEMO_CONTENT: Content = {
   preAscendantSeasons: [],
 };
 export const DEMO_STATS: Record<string, Stats> = {
-  me: { tier: 16, matches: 5, kd: 1.12, hs: 24, win: 60 },
-  b: { tier: 13, matches: 5, kd: 0.94, hs: 18, win: 40 },
-  c: { tier: 18, matches: 5, kd: 1.31, hs: 29, win: 80, streak: 4 },
-  d: { tier: 16, matches: 5, kd: 1.05, hs: 20, win: 60 },
-  g: { tier: 18, matches: 5, kd: 1.26, hs: 27, win: 60 },
-  f: { tier: 16, matches: 5, kd: 1.2, hs: 22, win: 60 },
-  h: { tier: 13, matches: 5, kd: 0.88, hs: 15, win: 40, streak: -3 },
-  i: { tier: 16, matches: 5, kd: 1.03, hs: 19, win: 40 },
-  j: { tier: 13, matches: 5, kd: 0.97, hs: 21, win: 60 },
+  me: { tier: 16, rr: 54, matches: 5, kd: 1.12, hs: 24, win: 60 },
+  b: { tier: 13, rr: 71, matches: 5, kd: 0.94, hs: 18, win: 40 },
+  c: { tier: 18, rr: 12, matches: 5, kd: 1.31, hs: 29, win: 80, streak: 4 },
+  d: { tier: 16, rr: 88, matches: 5, kd: 1.05, hs: 20, win: 60 },
+  g: { tier: 18, rr: 33, matches: 5, kd: 1.26, hs: 27, win: 60 },
+  f: { tier: 16, rr: 5, matches: 5, kd: 1.2, hs: 22, win: 60 },
+  h: { tier: 13, rr: 46, matches: 5, kd: 0.88, hs: 15, win: 40, streak: -3 },
+  i: { tier: 16, rr: 62, matches: 5, kd: 1.03, hs: 19, win: 40 },
+  j: { tier: 13, rr: 90, matches: 5, kd: 0.97, hs: 21, win: 60 },
   e: { tier: 0, matches: 0, kd: null, hs: null, win: null },
 };
 
