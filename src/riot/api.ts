@@ -23,6 +23,9 @@ export function riotApi(s: Session) {
     pregameMatch: (id: string) => orNull(get(`${glz}/pregame/v1/matches/${id}`)),
     corePlayer: () => orNull(get(`${glz}/core-game/v1/players/${s.puuid}`)),
     coreMatch: (id: string) => orNull(get(`${glz}/core-game/v1/matches/${id}`)),
+    /** Only my own party: Riot doesn't share anyone else's. */
+    partyPlayer: () => orNull(get(`${glz}/parties/v1/players/${s.puuid}`)),
+    party: (id: string) => orNull(get(`${glz}/parties/v1/parties/${id}`)),
     names: (puuids: string[]) =>
       http(`${pd}/name-service/v2/players`, { method: 'PUT', headers, body: puuids }),
     mmr: (puuid: string) => get(`${pd}/mmr/v1/players/${puuid}`),

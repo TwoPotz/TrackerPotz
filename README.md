@@ -34,7 +34,7 @@ One TypeScript codebase drives both apps. The iPhone version needs nothing runni
 - **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match it's inferred from recent games, because Riot doesn't share it.
 - **Career.** Current and peak rank, averages, streak, last session, rank progress, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
 - **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %. Tap a player for KAST, first kills, clutches and more.
-- **Privacy by design.** Players who hide their name appear as "Hidden" with their stats, and the app never requests their name or links them to a named player's party. It leaves out what could identify them, such as their exact RR from Immortal up, and it doesn't show the level of anyone who hides it.
+- **Privacy by design.** Players who hide their name appear as "Hidden" with their stats, and the app never requests their name or links them to a named player's party. The only exception is your own party, whose members you already know. It leaves out what could identify them, such as their exact RR from Immortal up, and it doesn't show the level of anyone who hides it.
 - **Demo mode.** Explore the interface without a Riot account.
 
 ## Architecture

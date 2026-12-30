@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { RiotApi } from '../riot/api';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
-import { fetchLive, type LiveMatch } from '../riot/live';
+import { fetchLive, type LiveMatch, type MyParty } from '../riot/live';
 import { PartyTracker } from '../riot/parties';
 import { advance, failed, newTrack, nextProbe, waitFor, type Phase, type Track } from '../riot/polling';
 import { scoutTeam } from '../riot/scouting';
@@ -36,6 +36,7 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
   const [error, setError] = useState<string | null>(null);
 
   const names = useMemo(() => new Map<string, string>(), []);
+  const mine = useMemo<MyParty>(() => ({ matchId: '', members: new Set() }), []);
   const { stats, retry } = useStats(loader, match?.players, onExpired);
   // Changes with the players, and that mustn't restart the polling.
   const retryStats = useRef(retry);
@@ -67,7 +68,7 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
       let rateLimited = false;
       try {
         const before = track.current!;
-        const live = await fetchLive(api, me, names, full ? 'full' : nextProbe(before), before.match);
+        const live = await fetchLive(api, me, names, full ? 'full' : nextProbe(before), before.match, mine);
         if (!alive) return;
         const now = advance(before, live, Date.now());
         track.current = now;
@@ -98,7 +99,7 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
       else clearTimeout(timer);
     });
     return () => { alive = false; clearTimeout(timer); unsubscribe(); };
-  }, [api, names, me, onExpired, connected]);
+  }, [api, names, mine, me, onExpired, connected]);
 
   return (
     <View style={s.fill}>

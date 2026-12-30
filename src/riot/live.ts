@@ -9,7 +9,10 @@ export type Player = {
   puuid: string;
   isMe: boolean;
   enemy: boolean;
-  /** The player chose to hide their name: their stats are shown, but their name is never requested. */
+  /**
+   * The player chose to hide their name: their stats are shown, but their name is never requested.
+   * False for my own party, whose members I already know.
+   */
   hidden: boolean;
   agentId: string;
   name: string | null;
@@ -98,25 +101,52 @@ export function parseCore(m: any, me: string): LiveMatch {
   };
 }
 
+/** Who is in my party, asked once per match and only if a teammate is hidden. */
+export type MyParty = { matchId: string; members: Set<string> };
+
+/** Shows the names of my own party, even if hidden. Enemies are left out: in custom games the whole lobby is one party. */
+async function revealMyParty(api: RiotApi, me: string, live: LiveMatch, mine: MyParty): Promise<LiveMatch> {
+  if (!live.players.some((p) => p.hidden && !p.enemy)) return live;
+  if (mine.matchId !== live.id) {
+    try {
+      const id = (await api.partyPlayer())?.CurrentPartyID;
+      const members: string[] = ((id ? await api.party(id) : null)?.Members ?? []).map((p: any) => p.Subject);
+      // A party without me in it isn't mine.
+      mine.members = new Set(members.includes(me) ? members : []);
+      mine.matchId = live.id;
+    } catch (e) {
+      if (e instanceof HttpError && e.expired) throw e;
+      // They stay hidden for now, and the next poll asks again.
+      return live;
+    }
+  }
+  return {
+    ...live,
+    players: live.players.map((p) => (p.hidden && !p.enemy && mine.members.has(p.puuid) ? { ...p, hidden: false } : p)),
+  };
+}
+
 /**
  * `previous` is the match found by the last poll; probes other than `full` use its ID to skip requests.
  * When a match seems to be over, this looks for the next one in the same call.
  */
 export async function fetchLive(
   api: RiotApi, me: string, names: Map<string, string>, probe: Probe = 'full', previous: LiveMatch | null = null,
+  mine: MyParty = { matchId: '', members: new Set() },
 ): Promise<LiveMatch | null> {
   if (!previous && probe !== 'idle') probe = 'full';
-  const live = await find(api, me, probe, previous);
+  const found = await find(api, me, probe, previous);
   // A probe that only confirmed the previous match has nothing new to name.
-  if (!live || live === previous) return live;
+  if (!found || found === previous) return found;
+  const live = await revealMyParty(api, me, found, mine);
 
   const missing = live.players.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
   if (missing.length) {
     // Names are the least of it: without them the match is still worth showing, and the next poll asks again.
-    const found = await api.names(missing).catch((e) => { if (e instanceof HttpError && e.expired) throw e; return null; });
-    for (const n of found ?? []) names.set(n.Subject, n.GameName ? `${n.GameName}#${n.TagLine}` : '');
+    const answer = await api.names(missing).catch((e) => { if (e instanceof HttpError && e.expired) throw e; return null; });
+    for (const n of answer ?? []) names.set(n.Subject, n.GameName ? `${n.GameName}#${n.TagLine}` : '');
     // Players without a name in the answer aren't asked for again on every poll.
-    if (found) for (const id of missing) if (!names.has(id)) names.set(id, '');
+    if (answer) for (const id of missing) if (!names.has(id)) names.set(id, '');
   }
   return {
     ...live,

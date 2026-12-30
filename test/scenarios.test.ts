@@ -21,8 +21,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', riot.fetch);
 });
 afterEach(() => {
-  // Holds in every scenario: only reads, and never the name of a hidden player.
-  const hidden = [...riot.accounts.values()].filter((a) => a.incognito && a.id !== uid(riot.me)).map((a) => a.id);
+  // Holds in every scenario: only reads, and never the name of a hidden player outside my party.
+  const hidden = [...riot.accounts.values()].filter((a) => a.incognito && ![riot.me, ...riot.partyMates].some((x) => a.id === uid(x))).map((a) => a.id);
   const asked = riot.namesRequested().filter((id) => hidden.includes(id));
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -179,6 +179,20 @@ describe('privacy', () => {
     expect(find(match, 'a2')).toMatchObject({ hidden: true, name: null });
     expect(stats[uid('a1')]).toMatchObject({ matches: 2 });
     expect(riot.namesRequested()).toEqual([uid('me')]);
+  });
+
+  it('names hidden players of my own party, and nobody else hidden, from agent select to the match', async () => {
+    for (const p of ['a1', 'a2', 'e1']) riot.player(p, { incognito: true });
+    riot.partyMates = ['a1'];
+    const names = async () => (await live())!.players.filter((p) => p.name).map((p) => p.puuid);
+    const { live } = app();
+    riot.agentSelect({ id: 'm', allies: ['me', 'a1', 'a2'] });
+    expect(await names()).toEqual(['me', 'a1'].map(uid));
+    riot.inGame({ id: 'm', seats: [
+      ...['me', 'a1', 'a2'].map((label) => ({ label, team: 'Blue' })), { label: 'e1', team: 'Red' },
+    ] });
+    expect(await names()).toEqual(['me', 'a1'].map(uid));
+    expect(riot.namesRequested()).toEqual(['me', 'a1'].map(uid));
   });
 
   it('stops showing a name as soon as the player hides it', async () => {
