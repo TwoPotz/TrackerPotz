@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSession, needsLogin, parseRedirect, shardFor } from '../src/riot/auth';
 import { riotApi, type RiotApi } from '../src/riot/api';
-import { sameAccount } from '../src/riot/desktop';
 import { http, HttpError } from '../src/riot/http';
 import { breakdown, fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
@@ -252,15 +251,5 @@ describe('scoreboard', () => {
     expect(s.groups).toHaveLength(1);
     expect(s.groups[0].rows).toHaveLength(3);
     expect(s.rounds).toEqual([]);
-  });
-});
-
-describe('Windows', () => {
-  it('resets the view only if the account or region changes', () => {
-    const a = { accessToken: '1', entitlement: 'e', puuid: 'p', region: 'na', shard: 'na', clientVersion: 'v' };
-    expect(sameAccount(a, { ...a, accessToken: '2' })).toBe(true);
-    expect(sameAccount(a, { ...a, puuid: 'q' })).toBe(false);
-    expect(sameAccount(a, null)).toBe(false);
-    expect(sameAccount(null, null)).toBe(true);
   });
 });

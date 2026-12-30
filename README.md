@@ -67,7 +67,7 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 **Sessions that outlive their token.** Tokens last an hour. The app renews them in the background behind a stable API object, so the match on screen and its stats survive the change.
 
-**A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops.
+**A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops. The app also runs below normal priority, so the game gets the processor first.
 
 **Tests against the real binary.** CI builds the `.exe`, runs it on Windows against a simulated Riot Client, and fails if it crashes, keeps polling while minimized or doesn't resume. Only a build that passes is released.
 
@@ -82,7 +82,7 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 - **Passwords.** You sign in on Riot's own page or in the Riot Client. The app doesn't read or store your password.
 - **Tokens.** The app never writes them to storage and sends them only to Riot. On iPhone, the WebView stores Riot's session cookie.
-- **Least privilege on Windows.** The interface can't make network requests itself. Rust accepts only HTTPS to Riot's game servers and the public asset catalog, blocks redirects, and allows only `GET` plus the one `PUT` that Riot uses to look up names.
+- **Least privilege on Windows.** The interface can't make network requests itself. Rust accepts only HTTPS to Riot's game servers and the public asset catalog, blocks redirects, allows only `GET` plus the one `PUT` that Riot uses to look up names, and never sends tokens to the catalog.
 - **Self-signed certificate.** The Riot Client's local API uses one, so validation is off only in a separate client that talks to `127.0.0.1`.
 - **Read-only.** No call changes the account or the match. The app doesn't read game memory or draw an overlay.
 
@@ -95,6 +95,7 @@ The two platforms differ only in how they get a session and send requests. Metro
 1. Download `TrackerPotz.exe` with the button below. There is no installer.
 2. Run it. SmartScreen may warn you because the file isn't signed.
 3. Open Valorant. The app follows whichever account is signed in to the Riot Client.
+4. The pin in the bottom corner keeps the window above the others. The app remembers that choice, its size and its position.
 
 <a href="https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe"><img src="docs/download.svg" width="290" alt="Download TrackerPotz.exe for Windows"></a>
 

@@ -31,7 +31,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "desktop:web": "expo export --platform web --output-dir dist-web",
-    "desktop:build": "npm run desktop:web && tauri build --no-bundle"
+    "desktop:build": "npm run desktop:web && tauri build --no-bundle -- --locked"
   },
   "private": true
 }

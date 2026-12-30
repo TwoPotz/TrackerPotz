@@ -26,14 +26,8 @@ impl Client {
 pub struct Response {
     status: u16,
     text: String,
-    /// Seconds Riot asks to wait, usually with a 429.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    retry_after: Option<u32>,
-}
-
-/// Only the form in seconds; the one with a date is ignored.
-fn retry_after(headers: &HeaderMap) -> Option<u32> {
-    headers.get(RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()
+    /// The Retry-After header as it came, usually with a 429; the interface reads it.
+    retry_after: Option<String>,
 }
 
 /// The interface can only talk to the game servers and the public catalog.
@@ -42,6 +36,16 @@ fn allowed(url: &Url) -> bool {
     url.scheme() == "https"
         && url.port().is_none()
         && (host == "valorant-api.com" || host.ends_with(".a.pvp.net"))
+}
+
+/// Only the headers the app needs, and tokens never go to the catalog.
+fn headers_allowed(url: &Url, headers: &HeaderMap) -> bool {
+    let riot = url.host_str().is_some_and(|h| h.ends_with(".a.pvp.net"));
+    headers.keys().all(|name| match name.as_str() {
+        "content-type" => true,
+        "authorization" | "x-riot-entitlements-jwt" | "x-riot-clientversion" | "x-riot-clientplatform" => riot,
+        _ => false,
+    })
 }
 
 #[tauri::command]
@@ -63,6 +67,9 @@ pub async fn http_request(
         _ => return Err("Method not allowed".into()),
     };
     let headers: HeaderMap = (&headers).try_into().map_err(|_| "Invalid headers")?;
+    if !headers_allowed(&url, &headers) {
+        return Err("Header not allowed".into());
+    }
     let mut request = client.0.request(method, url).headers(headers);
     if let Some(body) = body {
         request = request.body(body);
@@ -70,7 +77,7 @@ pub async fn http_request(
     // without_url: the path contains player IDs.
     let response = request.send().await.map_err(|e| e.without_url().to_string())?;
     let status = response.status().as_u16();
-    let retry_after = retry_after(response.headers());
+    let retry_after = response.headers().get(RETRY_AFTER).and_then(|v| v.to_str().ok()).map(str::to_owned);
     let text = response.text().await.map_err(|e| e.without_url().to_string())?;
     Ok(Response { status, text, retry_after })
 }
@@ -92,11 +99,13 @@ mod tests {
         assert!(!ok("https://127.0.0.1/x"));
     }
     #[test]
-    fn reads_retry_after_in_seconds() {
-        let read = |v: &str| retry_after(&HeaderMap::from_iter([(RETRY_AFTER, v.parse().unwrap())]));
-        assert_eq!(read("12"), Some(12));
-        assert_eq!(read("Wed, 21 Oct 2026 07:28:00 GMT"), None);
-        assert_eq!(read("-1"), None);
-        assert_eq!(retry_after(&HeaderMap::new()), None);
+    fn sends_tokens_only_to_riot() {
+        let ok = |u: &str, name: &'static str| {
+            headers_allowed(&Url::parse(u).unwrap(), &HeaderMap::from_iter([(name.parse().unwrap(), "x".parse().unwrap())]))
+        };
+        let (riot, catalog) = ("https://pd.na.a.pvp.net/x", "https://valorant-api.com/v1/version");
+        assert!(ok(riot, "Authorization") && ok(riot, "X-Riot-Entitlements-JWT") && ok(riot, "Content-Type"));
+        assert!(!ok(catalog, "Authorization") && !ok(catalog, "X-Riot-Entitlements-JWT"));
+        assert!(!ok(riot, "Host") && !ok(riot, "Cookie"));
     }
 }

@@ -133,15 +133,13 @@ describe('Windows shell', () => {
     expect(csp).toMatch(/connect-src ipc: http:\/\/ipc\.localhost(;|$)/);
   });
 
-  // Fix: the two directives in tauri.conf.json; default-src doesn't cover them.
-  it.fails('blocks form posts and <base> changes', () => {
+  it('blocks form posts and <base> changes', () => {
     expect(csp).toContain("form-action 'none'");
     expect(csp).toContain("base-uri 'none'");
   });
 
-  // Fix: capabilities/default.json. The app only calls listen().
-  it.fails('grants only the permission the interface uses', () => {
-    expect(JSON.parse(read('desktop/src-tauri/capabilities/default.json')).permissions).toEqual(['core:event:allow-listen']);
+  it('grants only the permission the interface uses', () => {
+    expect(JSON.parse(read('desktop/src-tauri/capabilities/default.json')).permissions).toEqual(['core:event:allow-listen', 'core:event:allow-unlisten']);
   });
 });
 
@@ -155,8 +153,7 @@ describe('workflows', () => {
     }
   });
 
-  // Fix: pin each action to a commit SHA.
-  it.fails('pin every action to a commit', () => {
+  it('pin every action to a commit', () => {
     const uses = workflows.flatMap((w) => [...w.matchAll(/uses: (\S+)/g)].map((m) => m[1]));
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
   });

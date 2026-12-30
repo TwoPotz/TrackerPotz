@@ -43,7 +43,8 @@ export function Login({ logout, onTokens, onCancel, onError }: Props) {
           capture(n.url);
           setHost(n.url.split('/')[2] ?? '');
         }}
-        onLoadEnd={() => { if (url === LOGOUT_URL) setUrl(request.url); }}
+        // Only if it really loaded: otherwise the old Riot session would still be open.
+        onLoad={() => { if (url === LOGOUT_URL) setUrl(request.url); }}
         onError={() => finish(() => onError(OFFLINE))}
         startInLoadingState
         renderLoading={() => <ActivityIndicator style={StyleSheet.absoluteFill} color={C.accent} />}

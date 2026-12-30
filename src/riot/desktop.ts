@@ -47,6 +47,3 @@ export async function desktopSession(current: DesktopSession | null = null, rene
   const { state, ...local } = reply;
   return { ...local, shard: shardFor(local.region), clientVersion: await gameVersion() };
 }
-
-type Account = Partial<Session> | null;
-export const sameAccount = (a: Account, b: Account) => a?.puuid === b?.puuid && a?.region === b?.region;

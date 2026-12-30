@@ -70,7 +70,7 @@ export default function App() {
     <SafeAreaProvider style={s.fill}>
       <View style={s.page}>
         {demo ? <Demo onExit={() => setDemo(false)} />
-          : session ? <Main key={session.puuid} session={session} onExpired={onExpired} />
+          : session ? <Main key={`${session.puuid} ${session.region}`} session={session} onExpired={onExpired} />
           : <Waiting error={error} onDemo={() => setDemo(true)} />}
         <Pin />
       </View>
