@@ -1,29 +1,50 @@
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type TextProps } from 'react-native';
 import type { CareerMatch } from '../riot/career';
 import type { Content } from '../riot/content';
-import type { ScoreRow, Scoreboard } from '../riot/scoreboard';
+import type { Impact, RoundEnd, ScoreRow, Scoreboard } from '../riot/scoreboard';
 import { PartyBadge } from './PartyBadge';
 import { ago, fmt, QUEUES, signed } from './format';
 import { C, F } from './theme';
 
 type Props = { match: CareerMatch | null; content: Content; onClose: () => void };
 
-export function MatchSheet({ match, content, onClose }: Props) {
+/** Memoized: the career behind it keeps updating while its matches load. */
+export const MatchSheet = memo(function MatchSheet({ match, content, onClose }: Props) {
+  // The sheet keeps its content while it slides away.
+  const [last, setLast] = useState(match);
+  if (match && match !== last) setLast(match);
   return (
     <Modal visible={match !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {match ? <Sheet m={match} content={content} onClose={onClose} /> : null}
+      {last ? <Sheet key={last.id} m={last} content={content} onClose={onClose} /> : null}
     </Modal>
   );
-}
+});
 
 const RESULTS = { win: 'VICTORY', loss: 'DEFEAT', draw: 'DRAW' };
+type Column = { key: 'acs' | 'adr' | 'hs'; label: string; spoken: string; suffix: string };
+const COLUMNS: Column[] = [
+  { key: 'acs', label: 'ACS', spoken: 'ACS', suffix: '' },
+  { key: 'adr', label: 'ADR', spoken: 'ADR', suffix: '' },
+  { key: 'hs', label: 'HS', spoken: 'Headshots', suffix: '%' },
+];
+const ENDS: Record<RoundEnd, string> = {
+  elimination: 'Elimination', detonation: 'Spike detonated', defuse: 'Spike defused', time: 'Time ran out', surrender: 'Surrender',
+};
 const SIDES = { us: 'YOUR TEAM', them: 'ENEMY TEAM', all: 'PLAYERS' };
 const SIDE_COLORS = { us: C.good, them: C.bad, all: C.text };
 
 function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onClose: () => void }) {
   const map = content.maps[m.mapId];
   const color = m.result === 'win' ? C.good : m.result === 'loss' ? C.bad : C.text;
-  const { groups, rounds, minutes } = m.scoreboard;
+  // Worked out once, when the sheet opens.
+  const { groups, rounds, ends, minutes, all, columns } = useMemo(() => {
+    const board = m.scoreboard;
+    const all = board.groups.flatMap((g) => g.rows.map((r) => ({ id: g.side + r.key, r })));
+    return { ...board, all, columns: COLUMNS.filter((c) => all.some(({ r }) => r[c.key] !== null)) };
+  }, [m]);
+  const [open, setOpen] = useState(() => all.find(({ r }) => r.isMe)?.id);
+  const toggle = useCallback((id: string) => setOpen((now) => (now === id ? undefined : id)), []);
   const details = [QUEUES[m.queue] ?? m.queue, minutes ? `${minutes} min` : '', ago(m.startedAt)];
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
@@ -42,18 +63,24 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
           {m.rr !== null ? <T style={s.rr}>{signed(m.rr, 0)} RR</T> : null}
         </View>
       </View>
-      {rounds.length > 1 ? <Rounds rounds={rounds} /> : null}
+      {rounds.length > 1 ? <Rounds rounds={rounds} ends={ends} /> : null}
       {groups.map(({ side, rows }) => (
         <View key={side} style={s.group}>
           <View style={s.groupHead}>
             <T style={[s.side, { color: SIDE_COLORS[side] }]}>{SIDES[side]}</T>
             <T style={[s.label, s.kda]}>K/D/A</T>
-            {['ACS', 'ADR', 'HS'].map((l) => <T key={l} style={[s.label, s.col]}>{l}</T>)}
+            {columns.map((c) => <T key={c.key} style={[s.label, s.col]}>{c.label}</T>)}
           </View>
-          {rows.map((r) => <Player key={r.key} r={r} color={SIDE_COLORS[side]} content={content} />)}
+          {rows.map((r) => (
+            <Player
+              key={r.key} id={side + r.key} r={r} color={SIDE_COLORS[side]} content={content} columns={columns}
+              open={open === side + r.key} onToggle={toggle}
+            />
+          ))}
         </View>
       ))}
-      {groups.some((g) => g.rows.some((r) => r.party)) ? <T style={s.note}>Same number: queued together</T> : null}
+      {all.some(({ r }) => r.impact) ? <T style={s.note}>Tap a player for more. KAST: rounds with a kill, assist, survival or trade</T> : null}
+      {all.some(({ r }) => r.party) ? <T style={s.note}>Same number: queued together</T> : null}
       <T style={s.note}>Player names aren’t shown in match history</T>
     </ScrollView>
   );
@@ -64,22 +91,37 @@ const PER_LINE = 24;
 /** Fixed, so rounds look the same whatever their number or the window width. */
 const ROUND_WIDTH = 13;
 
-/** Rounds won on top and lost below, so it doesn't rely on color alone. */
-function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
+/**
+ * Rounds won on top and lost below, so it doesn't rely on color alone. Touching or sliding over
+ * them says how each one ended, next to the title.
+ */
+const Rounds = memo(function Rounds({ rounds, ends }: Pick<Scoreboard, 'rounds' | 'ends'>) {
+  const [picked, setPicked] = useState<number | null>(null);
   const won = rounds.filter((r) => r === 'us').length;
+  const lost = rounds.filter((r) => r === 'them').length;
+  // One handler per line instead of one per round: rounds are too narrow to be buttons.
+  const pick = (from: number) => (e: GestureResponderEvent) => {
+    const i = from + Math.floor(e.nativeEvent.locationX / ROUND_WIDTH);
+    if (i >= from && i < Math.min(from + PER_LINE, rounds.length)) setPicked(i);
+  };
   const lines = Array.from({ length: Math.ceil(rounds.length / PER_LINE) }, (_, i) => i * PER_LINE);
   return (
-    <View style={s.rounds} accessible accessibilityLabel={`Rounds: ${won} won, ${rounds.length - won} lost`}>
-      <T style={s.label}>ROUNDS</T>
+    <View style={s.rounds} accessible accessibilityLabel={`Rounds: ${won} won, ${lost} lost`}>
+      <View style={s.roundsHead}>
+        <T style={s.label}>ROUNDS</T>
+        {picked !== null ? <T style={s.end} numberOfLines={1}>{describeRound(picked, rounds, ends)}</T> : null}
+      </View>
       {lines.map((from) => (
         <View key={from} style={s.line}>
           <View style={s.sides}>
             <Text style={[s.sideLabel, { color: C.good }]} allowFontScaling={false}>Won</Text>
             <Text style={[s.sideLabel, { color: C.bad }]} allowFontScaling={false}>Lost</Text>
           </View>
-          <View style={s.strip}>
+          <View
+            style={s.strip} onStartShouldSetResponder={() => true} onResponderGrant={pick(from)} onResponderMove={pick(from)}
+          >
             {rounds.slice(from, from + PER_LINE).map((r, i) => (
-              <View key={i} style={s.round}>
+              <View key={i} style={s.round} pointerEvents="none">
                 <Pip letter="W" color={C.good} on={r === 'us'} />
                 <Pip letter="L" color={C.bad} on={r === 'them'} />
                 <Text style={s.roundNumber} allowFontScaling={false}>{from + i + 1}</Text>
@@ -90,6 +132,12 @@ function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
       ))}
     </View>
   );
+});
+
+function describeRound(i: number, rounds: Scoreboard['rounds'], ends: Scoreboard['ends']) {
+  const result = rounds[i] === 'us' ? 'Won' : rounds[i] === 'them' ? 'Lost' : 'No winner';
+  const { how, site } = ends[i] ?? {};
+  return [`Round ${i + 1}`, result, how ? ENDS[how] : '', site ? `Planted on ${site}` : ''].filter(Boolean).join(' · ');
 }
 
 function Pip({ letter, color, on }: { letter: string; color: string; on: boolean }) {
@@ -100,24 +148,57 @@ function Pip({ letter, color, on }: { letter: string; color: string; on: boolean
   );
 }
 
-function Player({ r, color, content }: { r: ScoreRow; color: string; content: Content }) {
+type PlayerProps = {
+  id: string; r: ScoreRow; color: string; content: Content; columns: Column[]; open: boolean; onToggle: (id: string) => void;
+};
+
+/** Only the rows that open or close render again. */
+const Player = memo(function Player({ id, r, color, content, columns, open, onToggle }: PlayerProps) {
   const agent = content.agents[r.agentId];
   const tier = r.tier ? content.tiers[r.tier] : undefined;
   return (
-    <View style={[s.row, r.isMe && s.mine]}>
+    <Pressable
+      onPress={() => onToggle(id)} disabled={!r.impact} style={[s.row, r.isMe && s.mine]}
+      accessibilityRole={r.impact ? 'button' : undefined} accessibilityState={r.impact ? { expanded: open } : undefined}
+    >
       <View style={[s.edge, { backgroundColor: color }]} />
-      {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
-      <View style={s.who}>
-        <View style={s.nameLine}>
-          <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
-          <PartyBadge party={r.party} />
+      <View style={s.main}>
+        {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
+        <View style={s.who}>
+          <View style={s.nameLine}>
+            <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
+            <PartyBadge party={r.party} />
+          </View>
+          <T style={s.sub} numberOfLines={1}>{[r.isMe ? agent?.name : null, tier?.name ?? 'Unranked'].filter(Boolean).join(' · ')}</T>
         </View>
-        <T style={s.sub} numberOfLines={1}>{[r.isMe ? agent?.name : null, tier?.name ?? 'Unranked'].filter(Boolean).join(' · ')}</T>
+        <T style={[s.value, s.kda]}>{r.kills}/{r.deaths}/{r.assists}</T>
+        {columns.map((c) => (
+          <T key={c.key} style={[s.value, s.col]} accessibilityLabel={`${c.spoken} ${fmt(r[c.key], 0, c.suffix)}`}>
+            {fmt(r[c.key], 0, c.suffix)}
+          </T>
+        ))}
       </View>
-      <T style={[s.value, s.kda]}>{r.kills}/{r.deaths}/{r.assists}</T>
-      <T style={[s.value, s.col]} accessibilityLabel={`ACS ${fmt(r.acs, 0)}`}>{fmt(r.acs, 0)}</T>
-      <T style={[s.value, s.col]} accessibilityLabel={`ADR ${fmt(r.adr, 0)}`}>{fmt(r.adr, 0)}</T>
-      <T style={[s.value, s.col]} accessibilityLabel={`Headshots ${fmt(r.hs, 0, '%')}`}>{fmt(r.hs, 0, '%')}</T>
+      {open && r.impact ? <More x={r.impact} /> : null}
+    </Pressable>
+  );
+});
+
+function More({ x }: { x: Impact }) {
+  const items: [string, string, string][] = [
+    ['KAST', fmt(x.kast, 0, '%'), 'KAST'],
+    ['FIRST K/D', `${x.firstKills}/${x.firstDeaths}`, 'First kills and first deaths'],
+    ['CLUTCHES', String(x.clutches), 'Clutches'],
+    ['3K+', String(x.multikills), 'Rounds with three or more kills'],
+    ['PLANT/DEF', `${x.plants}/${x.defuses}`, 'Plants and defuses'],
+  ];
+  return (
+    <View style={s.more}>
+      {items.map(([label, value, spoken]) => (
+        <View key={label} style={s.moreItem} accessible accessibilityLabel={`${spoken}: ${value}`}>
+          <T style={s.value}>{value}</T>
+          <T style={s.moreLabel} numberOfLines={1}>{label}</T>
+        </View>
+      ))}
     </View>
   );
 }
@@ -142,6 +223,8 @@ const s = StyleSheet.create({
   result: { fontFamily: F.bold, fontSize: 34 },
   rr: { color: C.text, fontFamily: F.semi, fontSize: 20 },
   rounds: { paddingHorizontal: 12, gap: 8 },
+  roundsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  end: { flexShrink: 1, color: C.text, fontSize: 11, fontWeight: '600' },
   line: { flexDirection: 'row', gap: 6 },
   sides: { gap: 3 },
   sideLabel: { height: 14, fontSize: 11, lineHeight: 14, fontWeight: '600' },
@@ -157,9 +240,10 @@ const s = StyleSheet.create({
   kda: { width: 72, textAlign: 'center' },
   col: { width: 38, textAlign: 'center' },
   row: {
-    flexDirection: 'row', alignItems: 'center', height: 50, paddingLeft: 11, paddingRight: 7,
+    paddingLeft: 11, paddingRight: 7,
     backgroundColor: C.card, borderRadius: 9, borderWidth: 1, borderColor: C.card, overflow: 'hidden',
   },
+  main: { flexDirection: 'row', alignItems: 'center', height: 48 },
   mine: { backgroundColor: C.goodCard, borderColor: C.good },
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
   icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line, marginRight: 8 },
@@ -168,5 +252,8 @@ const s = StyleSheet.create({
   name: { flexShrink: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   sub: { color: C.dim, fontSize: 12 },
   value: { color: C.text, fontFamily: F.semi, fontSize: 18 },
+  more: { flexDirection: 'row', paddingTop: 4, paddingBottom: 7, borderTopWidth: 1, borderTopColor: C.line },
+  moreItem: { flex: 1, alignItems: 'center' },
+  moreLabel: { color: C.dim, fontSize: 10, fontWeight: '600' },
   note: { color: C.dim, fontSize: 12, textAlign: 'center' },
 });

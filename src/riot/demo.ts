@@ -1,9 +1,8 @@
-import { toInsights, type Career, type CareerMatch, type CareerQueue } from './career';
-import type { ScoreRow, Scoreboard } from './scoreboard';
+import { toCareerMatch, toInsights, type Career, type CareerMatch, type CareerQueue } from './career';
 import type { Content } from './content';
 import type { LiveMatch } from './live';
 import type { Parties } from './parties';
-import type { Stats } from './stats';
+import { computeStats, type Stats } from './stats';
 
 const mate = (puuid: string, name: string | null, agentId: string, enemy = false) =>
   ({ puuid, name, agentId, enemy, isMe: puuid === 'me', hidden: name === null });
@@ -13,12 +12,26 @@ export const DEMO_MATCH: LiveMatch = {
   players: [
     mate('me', 'You#LAN', 'jett'), mate('b', 'Bruma#1234', 'sova'), mate('c', 'QuiteALongName#LAS', 'killjoy'),
     mate('d', null, 'omen'), mate('e', 'Kiro#EUW', 'sage'),
-    mate('f', 'Vela#777', 'jett', true), mate('g', null, 'sova', true), mate('h', 'Rook#LAN', 'omen', true),
-    mate('i', 'Nube#BR1', 'sage', true), mate('j', 'Tiza#0001', 'killjoy', true),
+    mate('f', 'Vela#777', 'reyna', true), mate('g', null, 'sova', true), mate('h', 'Rook#LAN', 'viper', true),
+    mate('i', 'Nube#BR1', 'raze', true), mate('j', 'Tiza#0001', 'cypher', true),
   ],
 };
+/** How far each ally is in agent select, named as Riot does in `CharacterSelectionState`. */
+export type Pick = 'locked' | 'selected' | '';
+
+/** Agent select, with allies only: enemies appear once the match starts. */
+export const DEMO_AGENT_SELECT: LiveMatch = {
+  id: 'demo-select', phase: 'pregame', mapId: 'ascent', queue: 'competitive',
+  players: [
+    mate('me', 'You#LAN', 'jett'), mate('b', 'Bruma#1234', 'sova'), mate('c', 'QuiteALongName#LAS', 'killjoy'),
+    mate('d', null, 'omen'), mate('e', 'Kiro#EUW', ''),
+  ],
+};
+/** Three locked, one hovering an agent and one still choosing. */
+export const DEMO_PICKS: Record<string, Pick> = { me: 'locked', b: 'locked', c: 'selected', d: 'locked', e: '' };
+
 export const DEMO_CONTENT: Content = {
-  agents: Object.fromEntries(['Jett', 'Sova', 'Killjoy', 'Omen', 'Sage'].map((n) => [n.toLowerCase(), { name: n, icon: '' }])),
+  agents: Object.fromEntries(['Jett', 'Sova', 'Killjoy', 'Omen', 'Sage', 'Reyna', 'Raze', 'Cypher', 'Viper', 'Skye'].map((n) => [n.toLowerCase(), { name: n, icon: '' }])),
   maps: Object.fromEntries(['Ascent', 'Bind', 'Haven', 'Split'].map((n) => [n.toLowerCase(), { name: n, image: '' }])),
   tiers: Object.fromEntries([[0, 'Unranked'], [13, 'Gold 2'], [16, 'Platinum 2'], [18, 'Diamond 1']]
     .map(([t, name]) => [t, { name: String(name), icon: '', color: '#98989d' }])),
@@ -39,61 +52,149 @@ export const DEMO_STATS: Record<string, Stats> = {
 
 export const DEMO_PARTIES: Parties = { me: 1, b: 1, f: 2, h: 2, i: 2 };
 
-function demoScoreboard(m: Omit<CareerMatch, 'scoreboard'>): Scoreboard {
-  const line = (key: string, agentId: string, tier: number, kills: number, deaths: number, acs: number): ScoreRow =>
-    ({ key, agentId, tier, kills, deaths, assists: 5, acs, adr: acs * 0.65, hs: 14 + (acs % 13), isMe: false, party: null });
-  const me: ScoreRow = { ...line('me', m.agentId, 16, m.kills, m.deaths, m.acs ?? 210), assists: m.assists, hs: m.hs, isMe: true, party: 1 };
-  const others = ['sova', 'killjoy', 'omen', 'sage', 'jett'].filter((a) => a !== m.agentId).slice(0, 4);
-  const byAcs = (rows: ScoreRow[]) => rows.sort((a, b) => (b.acs ?? 0) - (a.acs ?? 0));
-  const us = byAcs([me, ...others.map((a, i) => ({ ...line(a, a, [13, 18, 16, 0][i], 18 - i * 3, 14 + i, 240 - i * 31), party: i === 0 ? 1 : null }))]);
-  const them = byAcs(['jett', 'sova', 'omen', 'sage', 'killjoy'].map((a, i) => ({ ...line(`e${a}`, a, [16, 13, 18, 16, 13][i], 21 - i * 3, 15 + i, 251 - i * 27), party: i < 3 ? 2 : null })));
-  if (!m.result) return { minutes: 9, groups: [{ side: 'all', rows: byAcs([...us, ...them]).map((r) => ({ ...r, party: null })) }], rounds: [] };
-  let [ours, theirs] = m.score.split('–').map(Number);
-  const rounds: Scoreboard['rounds'] = [];
-  // Alternates the rounds; the last one goes to the winner.
-  while (ours + theirs > 0) {
-    const mine = ours >= theirs;
-    rounds.unshift(mine ? 'us' : 'them');
-    if (mine) ours--; else theirs--;
-  }
-  return { minutes: 34, groups: [{ side: 'us', rows: us }, { side: 'them', rows: them }], rounds };
+const ENEMIES = ['reyna', 'sova', 'viper', 'raze', 'cypher'];
+const TIERS = [16, 13, 18, 16, 0, 16, 18, 13, 16, 13];
+
+type Plan = {
+  id: string; mapId: string; agentId: string; queue: string; hoursAgo: number; rr?: number;
+  /** Who won each round, W or L. Empty in Deathmatch. */
+  rounds: string;
+  /** How often I get the kill compared to the rest. */
+  skill: number;
+};
+
+/** The same numbers every time, so the demo never changes. */
+function random(seed: number) {
+  let x = seed;
+  return () => (x = (x * 48271) % 2147483647) / 2147483647;
 }
 
-const played = (
-  id: string, mapId: string, agentId: string, queue: string, result: CareerMatch['result'], score: string,
-  [kills, deaths, assists]: number[], hs: number, acs: number, rr: number | null, hoursAgo: number,
-): CareerMatch => {
-  const match = {
-    id, mapId, agentId, queue, result, score, kills, deaths, assists, hs, acs: acs || null, rr,
-    startedAt: Date.now() - hoursAgo * 3_600_000,
+/**
+ * Plays a made-up match and returns it as Riot would, so the demo goes through the same code as a
+ * real one and its numbers add up: every kill is someone else's death.
+ */
+export function demoDetails({ id, mapId, agentId, queue, hoursAgo, rounds, skill }: Plan): any {
+  const next = random(Number(id) * 104729 + 17);
+  const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
+  const deathmatch = queue === 'deathmatch';
+  const allies = ['sova', 'killjoy', 'omen', 'sage', 'jett'].filter((a) => a !== agentId).slice(0, 4);
+  const players = [agentId, ...allies, ...ENEMIES].map((characterId, i) => ({
+    subject: i ? `p${i}` : 'me', teamId: deathmatch ? `p${i}` : i < 5 ? 'Blue' : 'Red', characterId, competitiveTier: TIERS[i],
+    partyId: i < 2 ? 'ours' : i > 4 && i < 8 ? 'theirs' : `solo${i}`,
+    stats: { kills: 0, deaths: 0, assists: 0, score: 0, roundsPlayed: rounds.length },
+  }));
+  type P = (typeof players)[number];
+  const weight = (p: P, i = players.indexOf(p)) => (i ? [1, 1.05, 0.95, 0.9, 0.7][i % 5] : skill);
+  const choose = (from: P[]) => {
+    let at = next() * from.reduce((n, p) => n + weight(p), 0);
+    return from.find((p) => (at -= weight(p)) <= 0) ?? from[0];
   };
-  return { ...match, scoreboard: demoScoreboard(match) };
-};
-const DEMO_MATCHES = [
-  played('1', 'ascent', 'jett', 'competitive', 'win', '13–9', [22, 15, 4], 27, 262, 21, 2),
-  played('2', 'ascent', 'jett', 'competitive', 'win', '13–11', [21, 18, 6], 26, 231, 18, 3),
-  played('3', 'haven', 'sova', 'deathmatch', null, '', [31, 28, 5], 30, 0, null, 5),
-  played('4', 'bind', 'jett', 'competitive', 'loss', '11–13', [17, 18, 6], 22, 204, -16, 26),
-  played('5', 'split', 'sage', 'swiftplay', 'win', '5–2', [9, 5, 7], 24, 219, null, 27),
-  played('6', 'haven', 'omen', 'unrated', 'draw', '14–14', [20, 19, 9], 25, 198, null, 28),
-  played('7', 'ascent', 'jett', 'competitive', 'loss', '7–13', [15, 16, 2], 20, 187, -19, 50),
-  played('8', 'haven', 'sova', 'competitive', 'win', '13–6', [19, 11, 8], 23, 246, 22, 52),
+
+  const round = (winningTeam: string, roundNum: number) => {
+    const stats = players.map((p) => ({ subject: p.subject, kills: [] as any[], damage: [] as any[] }));
+    const of = (p: P) => stats[players.indexOf(p)];
+    const hit = (from: P, to: P, damage: number, headshots: number, bodyshots: number, legshots = 0) => {
+      of(from).damage.push({ receiver: to.subject, damage, headshots, bodyshots, legshots });
+      from.stats.score += damage;
+    };
+    const won = players.filter((p) => p.teamId === winningTeam);
+    const lost = players.filter((p) => p.teamId !== winningTeam);
+    // My team attacks in the first half. The spike decides about a third of the rounds.
+    const winnersAttack = (winningTeam === 'Blue') === (roundNum % 24 < 12);
+    const roundResultCode = next() < 0.65 ? 'Elimination' : winnersAttack ? 'Detonate' : next() < 0.7 ? 'Defuse' : '';
+    const planted = roundResultCode === 'Detonate' || roundResultCode === 'Defuse' || (roundResultCode && next() < 0.4);
+    // Whoever loses an elimination round loses everyone; the winners always keep someone.
+    const deaths = [
+      ...Array(roundResultCode === 'Elimination' ? 5 : int(2, 4)).fill(lost), ...Array(int(0, 4)).fill(won),
+    ].map((team) => ({ team, order: next() })).sort((a, b) => a.order - b.order).map((x) => x.team as P[]);
+    const dead = new Set<P>();
+    let roundTime = int(12, 30) * 1000;
+    for (const team of deaths) {
+      const killers = (team === won ? lost : won).filter((p) => !dead.has(p));
+      const victims = team.filter((p) => !dead.has(p));
+      if (!killers.length || !victims.length) continue;
+      const killer = choose(killers), victim = victims[int(0, victims.length - 1)];
+      const helpers = killers.filter((p) => p !== killer);
+      const helper = helpers.length && next() < 0.55 ? helpers[int(0, helpers.length - 1)] : null;
+      const chip = helper ? int(20, 70) : 0;
+      if (helper) {
+        hit(helper, victim, chip, 0, int(1, 2), int(0, 1));
+        helper.stats.assists++;
+      }
+      const head = next() < 0.6 ? 1 : 0;
+      hit(killer, victim, 150 - chip, head, head ? int(0, 1) : int(2, 4), int(0, 2) ? 0 : 1);
+      killer.stats.score += 50 + 20 * victims.length + (of(killer).kills.length ? 50 : 0);
+      killer.stats.kills++;
+      victim.stats.deaths++;
+      dead.add(victim);
+      of(killer).kills.push({ roundTime, killer: killer.subject, victim: victim.subject, assistants: helper ? [helper.subject] : [] });
+      roundTime += int(1, 11) * 1000;
+    }
+    const attackers = winnersAttack ? won : lost;
+    return {
+      roundNum, winningTeam, roundResultCode, playerStats: stats,
+      plantSite: planted ? 'AB'[int(0, 1)] : '',
+      bombPlanter: planted ? choose(attackers).subject : undefined,
+      bombDefuser: roundResultCode === 'Defuse' ? choose(won.filter((p) => !dead.has(p))).subject : undefined,
+      plantRoundTime: planted ? 40_000 : 0, defuseRoundTime: roundResultCode === 'Defuse' ? Math.max(roundTime, 60_000) : 0,
+    };
+  };
+  const roundResults = [...rounds].map((r, i) => round(r === 'W' ? 'Blue' : 'Red', i));
+  if (deathmatch) {
+    players.forEach((p, i) => {
+      const kills = i ? int(16, 34) : 31;
+      Object.assign(p.stats, { kills, deaths: int(20, 30), assists: int(2, 6), score: kills * 150 });
+    });
+  }
+  const team = (teamId: string, won: number, against: number) => ({ teamId, won: won > against, roundsWon: won, numPoints: won });
+  const ours = [...rounds].filter((r) => r === 'W').length, theirs = rounds.length - ours;
+  return {
+    matchInfo: {
+      mapId, queueID: queue, gameStartMillis: Date.now() - hoursAgo * 3_600_000,
+      gameLengthMillis: deathmatch ? 540_000 : rounds.length * 97_000,
+    },
+    players, teams: deathmatch ? [] : [team('Blue', ours, theirs), team('Red', theirs, ours)], roundResults,
+  };
+}
+
+const PLANS: Plan[] = [
+  { id: '1', mapId: 'ascent', agentId: 'jett', queue: 'competitive', rr: 21, hoursAgo: 2, skill: 1.5, rounds: 'WWLWLLWWLWWLWWLLWLWLWW' },
+  { id: '2', mapId: 'ascent', agentId: 'jett', queue: 'competitive', rr: 18, hoursAgo: 3, skill: 1.4, rounds: 'LLWWLWLLWLWWWLWLLWWLWLWW' },
+  { id: '3', mapId: 'haven', agentId: 'sova', queue: 'deathmatch', hoursAgo: 5, skill: 1, rounds: '' },
+  { id: '4', mapId: 'bind', agentId: 'jett', queue: 'competitive', rr: -16, hoursAgo: 26, skill: 1.1, rounds: 'WLLWWLLWLWWLLWLWWLLWLWLL' },
+  { id: '5', mapId: 'split', agentId: 'sage', queue: 'swiftplay', hoursAgo: 27, skill: 1, rounds: 'WWLWLWW' },
+  { id: '6', mapId: 'haven', agentId: 'omen', queue: 'unrated', hoursAgo: 28, skill: 1.1, rounds: 'WLLWWLWLLWWLWLWLLWWLLWWLWLWL' },
+  { id: '7', mapId: 'ascent', agentId: 'jett', queue: 'competitive', rr: -19, hoursAgo: 50, skill: 1, rounds: 'LLWLLWLLWLWLLWLWLWLL' },
+  { id: '8', mapId: 'haven', agentId: 'sova', queue: 'competitive', rr: 22, hoursAgo: 52, skill: 1.4, rounds: 'WWWLWWLWWLWLWWLLWWW' },
 ];
 
+let played: { match: CareerMatch; details: any }[] | null = null;
+const careers = new Map<CareerQueue, Career>();
+
 export function demoCareer(queue: CareerQueue): Career {
-  const matches = DEMO_MATCHES.filter((m) => queue === 'all' || m.queue === queue);
-  const counted = matches.filter((m) => m.result);
-  const sum = (f: (m: CareerMatch) => number) => counted.reduce((n, m) => n + f(m), 0);
-  const kills = sum((m) => m.kills), deaths = sum((m) => m.deaths), wins = sum((m) => Number(m.result === 'win'));
-  return {
+  // Built when the demo opens, not when the app does, and only once.
+  const known = careers.get(queue);
+  if (known) return known;
+  played ??= PLANS.map((plan) => {
+    const details = demoDetails(plan);
+    return { details, match: toCareerMatch(plan.id, details, 'me', plan.rr ?? null)! };
+  });
+  const shown = played.filter(({ match }) => queue === 'all' || match.queue === queue);
+  const counted = shown.filter(({ match }) => match.result);
+  const matches = shown.map((x) => x.match);
+  const sum = (f: (m: CareerMatch) => number) => counted.reduce((n, { match }) => n + f(match), 0);
+  const { kd, hs, win } = computeStats(counted.map((x) => x.details), 'me');
+  const career: Career = {
     rank: { tier: 16, rr: 54, peak: 18, week: { rr: 26, games: 5 } },
     totals: {
-      kills, deaths, wins, losses: sum((m) => Number(m.result === 'loss')),
-      kd: kills / deaths, win: (100 * wins) / counted.length, hs: sum((m) => m.hs ?? 0) / counted.length,
+      kd, hs, win, kills: sum((m) => m.kills), deaths: sum((m) => m.deaths),
+      wins: sum((m) => Number(m.result === 'win')), losses: sum((m) => Number(m.result === 'loss')),
     },
     insights: toInsights(matches),
     matches,
   };
+  careers.set(queue, career);
+  return career;
 }
 
 /** The demo data is made up, but the icons are the game's own. */
