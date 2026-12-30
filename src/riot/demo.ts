@@ -1,6 +1,6 @@
 import { toCareerMatch, toInsights, type Career, type CareerMatch, type CareerQueue } from './career';
 import type { Content } from './content';
-import type { LiveMatch } from './live';
+import type { LiveMatch, Pick } from './live';
 import type { Parties } from './parties';
 import { computeStats, type Stats } from './stats';
 
@@ -16,22 +16,21 @@ export const DEMO_MATCH: LiveMatch = {
     mate('i', 'Nube#BR1', 'raze', true), mate('j', 'Tiza#0001', 'cypher', true),
   ],
 };
-/** How far each ally is in agent select, named as Riot does in `CharacterSelectionState`. */
-export type Pick = 'locked' | 'selected' | '';
-
-/** Agent select, with allies only: enemies appear once the match starts. */
+const pick = (state: Pick, tier: number, p: ReturnType<typeof mate>) => ({ ...p, pick: state, tier });
+/** Agent select, with allies only: three locked, one hovering an agent and one still choosing. */
 export const DEMO_AGENT_SELECT: LiveMatch = {
   id: 'demo-select', phase: 'pregame', mapId: 'ascent', queue: 'competitive',
   players: [
-    mate('me', 'You#LAN', 'jett'), mate('b', 'Bruma#1234', 'sova'), mate('c', 'QuiteALongName#LAS', 'killjoy'),
-    mate('d', null, 'omen'), mate('e', 'Kiro#EUW', ''),
+    pick('hovering', 16, mate('me', 'You#LAN', 'jett')), pick('locked', 13, mate('b', 'Bruma#1234', 'sova')),
+    pick('locked', 18, mate('c', 'QuiteALongName#LAS', 'killjoy')), pick('locked', 16, mate('d', null, 'omen')),
+    pick('none', 0, mate('e', 'Kiro#EUW', '')),
   ],
 };
-/** Three locked, one hovering an agent and one still choosing. */
-export const DEMO_PICKS: Record<string, Pick> = { me: 'locked', b: 'locked', c: 'selected', d: 'locked', e: '' };
 
 export const DEMO_CONTENT: Content = {
-  agents: Object.fromEntries(['Jett', 'Sova', 'Killjoy', 'Omen', 'Sage', 'Reyna', 'Raze', 'Cypher', 'Viper', 'Skye'].map((n) => [n.toLowerCase(), { name: n, icon: '' }])),
+  agents: Object.fromEntries(Object.entries({
+    Duelist: ['Jett', 'Reyna', 'Raze'], Initiator: ['Sova', 'Skye'], Sentinel: ['Killjoy', 'Sage', 'Cypher'], Controller: ['Omen', 'Viper'],
+  }).flatMap(([role, names]) => names.map((name) => [name.toLowerCase(), { name, icon: '', role: { name: role, icon: '' } }]))),
   maps: Object.fromEntries(['Ascent', 'Bind', 'Haven', 'Split'].map((n) => [n.toLowerCase(), { name: n, image: '' }])),
   tiers: Object.fromEntries([[0, 'Unranked'], [13, 'Gold 2'], [16, 'Platinum 2'], [18, 'Diamond 1']]
     .map(([t, name]) => [t, { name: String(name), icon: '', color: '#98989d' }])),
@@ -40,11 +39,11 @@ export const DEMO_CONTENT: Content = {
 export const DEMO_STATS: Record<string, Stats> = {
   me: { tier: 16, matches: 5, kd: 1.12, hs: 24, win: 60 },
   b: { tier: 13, matches: 5, kd: 0.94, hs: 18, win: 40 },
-  c: { tier: 18, matches: 5, kd: 1.31, hs: 29, win: 80 },
+  c: { tier: 18, matches: 5, kd: 1.31, hs: 29, win: 80, streak: 4 },
   d: { tier: 16, matches: 5, kd: 1.05, hs: 20, win: 60 },
   g: { tier: 18, matches: 5, kd: 1.26, hs: 27, win: 60 },
   f: { tier: 16, matches: 5, kd: 1.2, hs: 22, win: 60 },
-  h: { tier: 13, matches: 5, kd: 0.88, hs: 15, win: 40 },
+  h: { tier: 13, matches: 5, kd: 0.88, hs: 15, win: 40, streak: -3 },
   i: { tier: 16, matches: 5, kd: 1.03, hs: 19, win: 40 },
   j: { tier: 13, matches: 5, kd: 0.97, hs: 21, win: 60 },
   e: { tier: 0, matches: 0, kd: null, hs: null, win: null },
@@ -52,6 +51,8 @@ export const DEMO_STATS: Record<string, Stats> = {
 
 export const DEMO_PARTIES: Parties = { me: 1, b: 1, f: 2, h: 2, i: 2 };
 
+/** The allies of the live match, so agent select has recent games to talk about. */
+const FRIENDS = ['b', 'c', 'd', 'e'];
 const ENEMIES = ['reyna', 'sova', 'viper', 'raze', 'cypher'];
 const TIERS = [16, 13, 18, 16, 0, 16, 18, 13, 16, 13];
 
@@ -79,7 +80,7 @@ export function demoDetails({ id, mapId, agentId, queue, hoursAgo, rounds, skill
   const deathmatch = queue === 'deathmatch';
   const allies = ['sova', 'killjoy', 'omen', 'sage', 'jett'].filter((a) => a !== agentId).slice(0, 4);
   const players = [agentId, ...allies, ...ENEMIES].map((characterId, i) => ({
-    subject: i ? `p${i}` : 'me', teamId: deathmatch ? `p${i}` : i < 5 ? 'Blue' : 'Red', characterId, competitiveTier: TIERS[i],
+    subject: i ? FRIENDS[i - 1] ?? `p${i}` : 'me', teamId: deathmatch ? `p${i}` : i < 5 ? 'Blue' : 'Red', characterId, competitiveTier: TIERS[i],
     partyId: i < 2 ? 'ours' : i > 4 && i < 8 ? 'theirs' : `solo${i}`,
     stats: { kills: 0, deaths: 0, assists: 0, score: 0, roundsPlayed: rounds.length },
   }));
@@ -171,21 +172,28 @@ const PLANS: Plan[] = [
 let played: { match: CareerMatch; details: any }[] | null = null;
 const careers = new Map<CareerQueue, Career>();
 
-export function demoCareer(queue: CareerQueue): Career {
-  // Built when the demo opens, not when the app does, and only once.
-  const known = careers.get(queue);
-  if (known) return known;
-  played ??= PLANS.map((plan) => {
+/** Built when the demo opens, not when the app does, and only once. */
+function demoMatches() {
+  return (played ??= PLANS.map((plan) => {
     const details = demoDetails(plan);
     return { details, match: toCareerMatch(plan.id, details, 'me', plan.rr ?? null)! };
-  });
-  const shown = played.filter(({ match }) => queue === 'all' || match.queue === queue);
+  }));
+}
+
+/** What StatsLoader would have loaded. */
+export const demoLoaded = (): any[] => demoMatches().map((x) => x.details);
+
+export function demoCareer(queue: CareerQueue): Career {
+  const known = careers.get(queue);
+  if (known) return known;
+  const shown = demoMatches().filter(({ match }) => queue === 'all' || match.queue === queue);
   const counted = shown.filter(({ match }) => match.result);
   const matches = shown.map((x) => x.match);
   const sum = (f: (m: CareerMatch) => number) => counted.reduce((n, { match }) => n + f(match), 0);
   const { kd, hs, win } = computeStats(counted.map((x) => x.details), 'me');
   const career: Career = {
-    rank: { tier: 16, rr: 54, peak: 18, week: { rr: 26, games: 5 } },
+    rank: { tier: 16, rr: 54, peak: 18, week: { rr: 26, games: 5 },
+      history: [1628, 1650, 1631, 1615, 1636, 1654].map((value) => ({ value, tier: Math.floor(value / 100), rr: value % 100 })) },
     totals: {
       kd, hs, win, kills: sum((m) => m.kills), deaths: sum((m) => m.deaths),
       wins: sum((m) => Number(m.result === 'win')), losses: sum((m) => Number(m.result === 'loss')),
@@ -199,7 +207,7 @@ export function demoCareer(queue: CareerQueue): Career {
 
 /** The demo data is made up, but the icons are the game's own. */
 export function withRealIcons(real: Content): Content {
-  const icons = new Map(Object.values(real.agents).map((a) => [a.name, a.icon]));
+  const agents = new Map(Object.values(real.agents).map((a) => [a.name, a]));
   const images = new Map(Object.values(real.maps).map((m) => [m.name, m.image]));
   return {
     ...DEMO_CONTENT,
@@ -208,7 +216,7 @@ export function withRealIcons(real: Content): Content {
     ),
     tiers: real.tiers,
     agents: Object.fromEntries(
-      Object.entries(DEMO_CONTENT.agents).map(([id, a]) => [id, { ...a, icon: icons.get(a.name) ?? '' }]),
+      Object.entries(DEMO_CONTENT.agents).map(([id, a]) => [id, { ...a, icon: agents.get(a.name)?.icon ?? '', role: agents.get(a.name)?.role ?? a.role }]),
     ),
   };
 }

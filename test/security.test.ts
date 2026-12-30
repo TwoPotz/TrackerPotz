@@ -47,8 +47,7 @@ describe('tokens', () => {
     }
   });
 
-  // Fix: `redirect: 'error'` in src/riot/transport.ts, as Rust already does with Policy::none().
-  it.fails('do not follow a redirect to another origin on iPhone', async () => {
+  it('do not follow a redirect to another origin on iPhone', async () => {
     const listen = (server: any) =>
       new Promise<string>((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`)));
     let leaked: unknown;

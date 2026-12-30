@@ -68,8 +68,8 @@ export function Career({ api, loader, me, content, active, onExpired, inMatch = 
 
   useEffect(() => {
     if (active) load();
-    return () => { run.current++; };
-  }, [active, load]);
+    return () => { run.current++; loader.drop?.('career'); };
+  }, [active, load, loader]);
 
   // Always the latest, so changing tab or mode doesn't restart the wait below.
   const reload = useRef(() => {});

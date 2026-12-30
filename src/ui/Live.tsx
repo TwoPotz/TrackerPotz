@@ -5,11 +5,13 @@ import type { RiotApi } from '../riot/api';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
 import { fetchLive, type LiveMatch } from '../riot/live';
-import { likelyParties } from '../riot/parties';
+import { PartyTracker } from '../riot/parties';
 import { advance, failed, newTrack, nextProbe, waitFor, type Phase, type Track } from '../riot/polling';
+import { scoutTeam } from '../riot/scouting';
 import type { StatsLoader } from '../riot/stats';
 import { AgentSelect } from './AgentSelect';
 import { Team } from './Team';
+import { TeamInsights } from './TeamInsights';
 import { isForeground, onForeground } from './foreground';
 import { useKeepAwake } from './keepAwake';
 import { Radar } from './motion';
@@ -18,9 +20,11 @@ import { useStats } from './useStats';
 
 type Props = { api: RiotApi; loader: StatsLoader; me: string; content: Content; onExpired: () => void;
   onMatch: (inMatch: boolean) => void;
+  /** False while the token is no good; when it's back, the match is checked at once. */
+  connected?: boolean;
 };
 
-export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
+export function Live({ api, loader, me, content, onExpired, onMatch, connected = true }: Props) {
   useKeepAwake();
   const track = useRef<Track>(undefined);
   track.current ??= newTrack(Date.now());
@@ -33,9 +37,16 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
 
   const names = useMemo(() => new Map<string, string>(), []);
   const { stats, retry } = useStats(loader, match?.players, onExpired);
+  // Changes with the players, and that mustn't restart the polling.
+  const retryStats = useRef(retry);
+  retryStats.current = retry;
 
   // `stats` changes whenever another player's recent matches finish loading.
-  const parties = useMemo(() => (match ? likelyParties(match, loader.loaded) : {}), [match, stats, loader]);
+  const [tracker] = useState(() => new PartyTracker());
+  const parties = useMemo(() => (match ? tracker.update(match, loader.loaded) : {}), [match, stats, loader, tracker]);
+  const scout = useMemo(() => (match?.phase !== 'pregame' ? null : scoutTeam({
+    match, stats, loaded: loader.loaded, content, meLocked: match.players.some((p) => p.isMe && p.pick === 'locked'),
+  })), [match, stats, loader, content]);
 
   // Agent select and its match can share an ID, and both deserve the buzz.
   const moment = match ? `${match.phase} ${match.id}` : null;
@@ -65,7 +76,7 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
         setCancelled(now.cancelled);
         setChecked(true);
         setError(null);
-        retry();
+        retryStats.current();
       } catch (e) {
         if (!alive) return;
         track.current = failed(track.current!);
@@ -87,13 +98,16 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
       else clearTimeout(timer);
     });
     return () => { alive = false; clearTimeout(timer); unsubscribe(); };
-  }, [api, names, me, onExpired, retry]);
+  }, [api, names, me, onExpired, connected]);
 
   return (
     <View style={s.fill}>
       {error ? <Text style={s.error}>{error}. Retrying…</Text> : null}
       {match?.phase === 'pregame' ? (
-        <AgentSelect match={match} starting={phase === 'starting'} stats={stats} parties={parties} content={content} />
+        <AgentSelect
+          match={match} starting={phase === 'starting'} stats={stats} parties={parties} content={content}
+          insights={scout ? <TeamInsights scout={scout} content={content} mapId={match.mapId} /> : null}
+        />
       ) : match ? (
         <Team match={match} stats={stats} parties={parties} content={content} />
       ) : (

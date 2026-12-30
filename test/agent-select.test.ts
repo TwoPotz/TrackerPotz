@@ -16,16 +16,15 @@ const pregame = (players: any[], over = {}) => ({
 const parse = (players: any[], over = {}, now = 0) => parsePregame(pregame(players, over), 'me', now);
 
 describe('agent select parsing', () => {
-  it('reads pick state, time left, side and provisional rank', () => {
+  it('reads pick state, time left and provisional rank', () => {
     const m = parse([ally('a', 'locked'), ally('b', 'selected', { CompetitiveTier: 16 }), ally('me')], {}, 5_000);
     expect(m.players.map((p) => [p.puuid, p.pick, p.tier])).toEqual(
       [['me', 'none', undefined], ['a', 'locked', undefined], ['b', 'hovering', 16]]);
     expect(m.clock!.endsAt).toBe(65_000);
-    expect(m.side).toBe('defense');
   });
   it('omits what it cannot know', () => {
     const m = parsePregame({ ID: 'm', QueueID: 'hurm', AllyTeam: { TeamID: 'Red', Players: [{ Subject: 'x' }] } }, 'me', 0);
-    expect(m).toMatchObject({ side: undefined, clock: undefined, finished: false });
+    expect(m).toMatchObject({ clock: undefined, finished: false });
     expect(m.players[0]).toMatchObject({ pick: 'none', hidden: true, name: null });
   });
   it('carries nothing about the enemy team', () => {

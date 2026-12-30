@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMatch, Player } from '../src/riot/live';
 import { PartyTracker } from '../src/riot/parties';
+import type { Stats } from '../src/riot/stats';
 import { streakOf } from '../src/riot/streak';
-import { rowLabel, samePlayer, shownStreak, teamAverage, type TeamStats } from '../src/ui/teamStats';
+import { rowLabel, samePlayer, shownStreak, teamAverage } from '../src/ui/teamStats';
 
 const p = (puuid: string, over: Partial<Player> = {}): Player =>
   ({ puuid, enemy: false, hidden: false, isMe: false, agentId: 'jett', name: `${puuid}#1`, ...over });
@@ -75,7 +76,7 @@ describe('party tracker', () => {
   });
 });
 
-const st = (over: Partial<TeamStats> = {}): TeamStats => ({ tier: 16, matches: 5, kd: 1.2, hs: 24, win: 60, ...over });
+const st = (over: Partial<Stats> = {}): Stats => ({ tier: 16, matches: 5, kd: 1.2, hs: 24, win: 60, ...over });
 
 describe('team screen', () => {
   it('averages only what is known, leaving unranked players out of the rank', () => {
@@ -97,8 +98,9 @@ describe('team screen', () => {
     expect(streakOf([l, draw, l], 'a')).toBe(-1);
     expect(streakOf([draw, w], 'a')).toBe(0);
     expect(streakOf([], 'a')).toBe(0);
-    expect(shownStreak(2)).toBeNull();
-    expect(shownStreak(-3)).toEqual({ won: false, count: 3 });
+    expect(shownStreak(p('a'), 2)).toBeNull();
+    expect(shownStreak(p('a'), -3)).toEqual({ won: false, count: 3 });
+    expect(shownStreak(p('a', { hidden: true }), -3)).toBeNull();
   });
   it('describes each row in one sentence, without a hidden name', () => {
     expect(rowLabel(p('Ana', { isMe: true }), st({ streak: 4 }), 'Jett', 'Platinum 2', 1))

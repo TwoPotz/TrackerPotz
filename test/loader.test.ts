@@ -3,7 +3,7 @@ import type { RiotApi } from '../src/riot/api';
 import { http, HttpError, retryAfterMs } from '../src/riot/http';
 import { DroppedError } from '../src/riot/queue';
 import { toScoreboard } from '../src/riot/scoreboard';
-import { computeStats, slim, StatsLoader } from '../src/riot/stats';
+import { computeStats, slim, StatsLoader, type Stats } from '../src/riot/stats';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -108,7 +108,27 @@ describe('loader', () => {
     loader.show(['a']);
     await vi.advanceTimersByTimeAsync(1000);
     expect(sent).toEqual(['a2', 'gone']);
-    expect(loader.getSnapshot().a).toEqual({ tier: 16, matches: 2, kd: 2, hs: expect.any(Number), win: 100 });
+    expect(loader.getSnapshot().a).toEqual({ tier: 16, matches: 2, kd: 2, hs: expect.any(Number), win: 100, streak: 2 });
+  });
+  it('refreshes everyone in the next match, keeping the old stats on screen meanwhile', async () => {
+    let played = ['a2', 'a1'];
+    const { loader, sent } = setup({ matches: () => played });
+    loader.show(['a']);
+    await vi.advanceTimersByTimeAsync(1000);
+    // From agent select to the match, nothing is asked again.
+    loader.show(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent.filter((x) => x === 'a')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(40 * 60_000);
+    played = ['a3', 'a2', 'a1'];
+    sent.length = 0;
+    loader.show(['a']);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(loader.getSnapshot().a).toMatchObject({ matches: 2 });
+    expect((loader.getSnapshot().a as Stats).loading).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual(['a', 'a3']);
+    expect(loader.getSnapshot().a).toMatchObject({ matches: 3 });
   });
   it('surfaces an expired token and does not send the rest', async () => {
     const { loader, sent } = setup({ fail: () => new HttpError(400, 'BAD_CLAIMS', 'h') });

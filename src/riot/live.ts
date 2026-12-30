@@ -1,4 +1,5 @@
 import type { RiotApi } from './api';
+import { HttpError } from './http';
 
 /** An ally's pick in agent select. */
 export type Pick = 'none' | 'hovering' | 'locked';
@@ -24,8 +25,6 @@ export type LiveMatch = {
   mapId: string;
   queue: string;
   players: Player[];
-  /** Agent select only: the side your team starts on. */
-  side?: 'attack' | 'defense';
   /** Agent select only. */
   clock?: Clock;
   /** Agent select only: Riot says that picking is over. */
@@ -52,9 +51,10 @@ function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
     .sort((a, b) => Number(a.enemy) - Number(b.enemy) || Number(b.isMe) - Number(a.isMe));
 }
 
+/** Riot doesn't always write map IDs in the same case. */
+const mapId = (m: any) => String(m.MapID ?? '').toLowerCase();
+
 const PICKS: Record<string, Pick> = { selected: 'hovering', locked: 'locked' };
-/** Modes with a spike, where Red always attacks first. */
-const SIDED = ['competitive', 'unrated', 'swiftplay', 'spikerush', 'premier'];
 const MAX_CLOCK_MS = 10 * 60_000;
 
 function parseClock(m: any, now: number): Clock | undefined {
@@ -68,16 +68,13 @@ function parseClock(m: any, now: number): Clock | undefined {
 export function parsePregame(m: any, me: string, now = Date.now()): LiveMatch {
   const raw: any[] = m.AllyTeam?.Players ?? [];
   const bySubject = new Map(raw.map((p) => [p.Subject, p]));
-  const queue = m.QueueID ?? '';
-  const team = m.AllyTeam?.TeamID;
   return {
-    id: m.ID, phase: 'pregame', mapId: m.MapID ?? '', queue,
+    id: m.ID, phase: 'pregame', mapId: mapId(m), queue: m.QueueID ?? '',
     players: toPlayers(raw, me).map((p) => {
       const { CharacterSelectionState, CompetitiveTier } = bySubject.get(p.puuid);
       const pick = p.agentId ? PICKS[CharacterSelectionState] ?? 'none' : 'none';
       return { ...p, pick, tier: CompetitiveTier > 0 ? CompetitiveTier : undefined };
     }),
-    side: !SIDED.includes(queue) ? undefined : team === 'Red' ? 'attack' : team === 'Blue' ? 'defense' : undefined,
     clock: parseClock(m, now),
     finished: m.PregameState === 'character_select_finished',
   };
@@ -85,10 +82,11 @@ export function parsePregame(m: any, me: string, now = Date.now()): LiveMatch {
 
 /** Allies first, so their stats load before the enemy team's. */
 export function parseCore(m: any, me: string): LiveMatch {
-  const players: any[] = m.Players ?? [];
-  const myTeam = players.find((p) => p.Subject === me)?.TeamID;
+  // Custom games list coaches as players.
+  const players = (m.Players ?? []).filter((p: any) => !p.IsCoach || p.Subject === me);
+  const myTeam = players.find((p: any) => p.Subject === me)?.TeamID;
   return {
-    id: m.MatchID, phase: 'ingame', mapId: m.MapID ?? '', queue: m.MatchmakingData?.QueueID ?? '',
+    id: m.MatchID, phase: 'ingame', mapId: mapId(m), queue: m.MatchmakingData?.QueueID ?? '',
     players: myTeam === undefined ? [] : toPlayers(players, me, myTeam),
   };
 }
@@ -107,7 +105,8 @@ export async function fetchLive(
 
   const missing = live.players.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
   if (missing.length) {
-    const found = await api.names(missing);
+    // Names are the least of it: without them the match is still worth showing, and the next poll asks again.
+    const found = await api.names(missing).catch((e) => { if (e instanceof HttpError && e.expired) throw e; return null; });
     for (const n of found ?? []) names.set(n.Subject, n.GameName ? `${n.GameName}#${n.TagLine}` : '');
     // Players without a name in the answer aren't asked for again on every poll.
     if (found) for (const id of missing) if (!names.has(id)) names.set(id, '');

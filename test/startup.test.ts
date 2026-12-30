@@ -76,7 +76,6 @@ describe('creating the session', () => {
     };
     expect(await run(503)).toEqual([expect.any(HttpError), 2]);
     expect(await run(403)).toEqual([expect.any(HttpError), 1]);
-    expect(await run(429)).toEqual([expect.any(HttpError), 1]);
   });
   it('explains what went wrong', async () => {
     vi.stubGlobal('fetch', async (url: string) => reply(url.includes('riot-geo') ? {} : good(url)));

@@ -1,6 +1,7 @@
 import type { RiotApi } from './api';
 import { HttpError } from './http';
 import { DroppedError, RequestQueue, type Claim } from './queue';
+import { streakOf } from './streak';
 
 /** Each match detail weighs hundreds of KB: five is the balance on mobile data. */
 export const RECENT_MATCHES = 5;
@@ -11,6 +12,8 @@ export type Stats = {
   kd: number | null;
   hs: number | null;
   win: number | null;
+  /** Results in a row counting back from the newest match: 3 is three wins, -2 two losses. Only once every match has loaded. */
+  streak?: number;
   /** Present while more matches are on their way: the numbers will still change. */
   loading?: true;
 };
@@ -19,8 +22,10 @@ export type StatsSnapshot = Readonly<Record<string, Stats | 'error'>>;
 /** Room for the 50 matches of ten players plus four Career modes of 20, with some to spare. */
 const MAX_MATCHES = 150;
 const MAX_PLAYERS = 100;
+/** Longer than agent select, shorter than a match: stats this old are asked for again when the next match appears. */
+const STALE_MS = 10 * 60_000;
 
-export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier'> {
+export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier' | 'streak' | 'loading'> {
   let kills = 0, deaths = 0, head = 0, shots = 0, wins = 0, matches = 0;
   for (const d of details) {
     const p = d?.players?.find((x: any) => x.subject === puuid);
@@ -50,6 +55,8 @@ type Entry = {
   recent?: { tier: number | null; ids: string[] };
   stats?: Stats | 'error';
   job?: Promise<Stats>;
+  /** When the final stats arrived. */
+  at?: number;
 };
 
 /** Career's requests go after every rank and first match on the live screen, but before the rest. */
@@ -91,10 +98,20 @@ export class StatsLoader {
     const changed = gone.length > 0 || puuids.some((id) => !this.shown.includes(id));
     this.shown = [...puuids];
     for (const id of gone) this.drop(id);
-    if (changed) this.publish();
+    if (changed) {
+      for (const id of puuids) this.expire(id);
+      this.publish();
+    }
     await Promise.all(puuids.map((id, i) => this.load(id, i).catch((e) => {
       if (e instanceof HttpError && e.expired) throw e;
     })));
+  }
+
+  /** Everyone may have played since: asks again for the rank and any new match, showing the old stats meanwhile. */
+  private expire(puuid: string) {
+    const entry = this.players.get(puuid);
+    if (entry?.at === undefined || Date.now() - entry.at < STALE_MS) return;
+    entry.recent = entry.job = entry.at = undefined;
   }
 
   /** Resolves with the final stats. Rejects with DroppedError if `show` leaves the player out meanwhile. */
@@ -135,16 +152,19 @@ export class StatsLoader {
     const stats = (): Stats => ({ tier, ...computeStats(details, puuid) });
     // Dropped while the first request was on its way: what it brought is kept, but nothing else is requested.
     if (!current()) throw new DroppedError();
-    if (details.some((d) => !d)) this.update(puuid, entry, { ...stats(), loading: true });
+    // Stats already on screen stay until the new ones are complete.
+    const partial = !isFinal(entry.stats);
+    if (partial && details.some((d) => !d)) this.update(puuid, entry, { ...stats(), loading: true });
     // Every match is waited for, so one failure doesn't throw away the rest.
     const results = await Promise.allSettled(ids.map(async (id, i) => {
       if (details[i]) return;
       details[i] = await this.match(id, { owner: puuid, rank: 100 * (i + 1) + order }).catch(rethrowUnless404);
-      if (current()) this.update(puuid, entry, { ...stats(), loading: true });
+      if (partial && current()) this.update(puuid, entry, { ...stats(), loading: true });
     }));
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;
-    const final = stats();
+    const final: Stats = { ...stats(), streak: streakOf(details, puuid) || undefined };
+    entry.at = Date.now();
     this.update(puuid, entry, final);
     return final;
   }
@@ -212,15 +232,23 @@ function touch<T>(map: Map<string, T>, key: string, value: T) {
 
 /**
  * Keeps only what computeStats, Career, the scoreboard and parties use; the rest would waste memory.
- * Nobody looks at damage round by round, so each player's total for the match goes in the first round.
+ * Nobody looks at damage round by round, so each player's total for the match goes in the first round,
+ * without what they did to themselves or to teammates. Kills stay in their round.
  */
 export function slim(d: any) {
+  // JSON brings a new copy of each ID every time it appears; sharing one saves almost half the memory.
+  const ids = new Map<string, string>(d.players?.map((p: any) => [p.subject, p.subject]));
+  const shared = (id: any) => ids.get(id) ?? id;
+  const teamOf = new Map<string, string>(d.players?.map((p: any) =>
+    [p.subject, d.matchInfo?.queueID === 'deathmatch' ? p.subject : p.teamId]));
   const totals = new Map<string, any>();
   for (const round of d.roundResults ?? []) {
     for (const s of round.playerStats ?? []) {
+      if (!s.damage) continue;
       let t = totals.get(s.subject);
       if (!t) totals.set(s.subject, (t = { damage: 0, headshots: 0, bodyshots: 0, legshots: 0 }));
-      for (const hit of s.damage ?? []) {
+      for (const hit of s.damage) {
+        if (teamOf.has(hit.receiver) && teamOf.get(hit.receiver) === teamOf.get(s.subject)) continue;
         t.damage += hit.damage ?? 0;
         t.headshots += hit.headshots ?? 0;
         t.bodyshots += hit.bodyshots ?? 0;
@@ -228,7 +256,6 @@ export function slim(d: any) {
       }
     }
   }
-  const playerStats = [...totals].map(([subject, t]) => ({ subject, damage: [t] }));
   return {
     matchInfo: d.matchInfo && {
       mapId: d.matchInfo.mapId, queueID: d.matchInfo.queueID, gameStartMillis: d.matchInfo.gameStartMillis,
@@ -243,7 +270,16 @@ export function slim(d: any) {
         score: p.stats.score, roundsPlayed: p.stats.roundsPlayed },
     })),
     roundResults: d.roundResults?.map((r: any, i: number) => ({
-      winningTeam: r.winningTeam, ...(i === 0 && { playerStats }),
+      winningTeam: r.winningTeam, roundResultCode: r.roundResultCode, plantSite: r.plantSite,
+      bombPlanter: shared(r.bombPlanter), bombDefuser: shared(r.bombDefuser),
+      plantRoundTime: r.plantRoundTime, defuseRoundTime: r.defuseRoundTime,
+      playerStats: r.playerStats?.map((s: any) => ({
+        subject: shared(s.subject),
+        ...(i === 0 && totals.has(s.subject) && { damage: [totals.get(s.subject)] }),
+        kills: s.kills?.map((k: any) => ({
+          roundTime: k.roundTime, killer: shared(k.killer), victim: shared(k.victim), assistants: k.assistants?.map(shared),
+        })),
+      })),
     })),
   };
 }

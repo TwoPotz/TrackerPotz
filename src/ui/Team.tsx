@@ -128,7 +128,7 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   // Until the rank arrives, a missing one doesn't mean unranked.
   const tier = loaded && !(loading && loaded.tier === null) ? content.tiers[loaded.tier ?? 0] : null;
   const rank = loaded && !(loading && loaded.tier === null) ? tier?.name ?? 'Unranked' : null;
-  const streak = shownStreak(loaded?.streak);
+  const streak = shownStreak(p, loaded?.streak);
   return (
     <View style={[s.row, p.isMe && s.mine]} accessible accessibilityLabel={rowLabel(p, stats, agent?.name ?? 'Picking agent', rank, party)}>
       <View style={[s.edge, { backgroundColor: p.enemy ? C.bad : C.good }]} />

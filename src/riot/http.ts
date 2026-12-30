@@ -64,7 +64,10 @@ export async function http(url: string, { method = 'GET', headers = {}, body }: 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   let json: any = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* HTML error page */ }
+  let broken = false;
+  try { json = text ? JSON.parse(text) : null; } catch { broken = true; }
   if (status < 200 || status >= 300) throw new HttpError(status, String(json?.errorCode ?? ''), host);
+  // Cut off on the way: taking it for an empty answer would mean "no rank" or "no match".
+  if (broken) throw new HttpError(status, 'BAD_JSON', host);
   return json;
 }

@@ -35,8 +35,7 @@ export function AgentSelect({ match, starting = false, stats, parties, content, 
         <View style={s.fill}>
           <T style={s.map} numberOfLines={1}>{map?.name ?? 'Valorant'}</T>
           <T style={s.sub} numberOfLines={1}>
-            {[match.side && (match.side === 'attack' ? 'Attack first' : 'Defense first'), QUEUES[match.queue] ?? match.queue]
-              .filter(Boolean).join(' · ') || 'Agent select'}
+            {['Agent select', QUEUES[match.queue] ?? match.queue].filter(Boolean).join(' · ')}
           </T>
         </View>
         <View style={s.status}>
@@ -104,7 +103,9 @@ type RowProps = { p: Player; stats: StatsState[string]; party?: number; content:
 const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   const agent = content.agents[p.agentId];
   const loaded = stats && stats !== 'error' ? stats : null;
-  const tier = loaded ? content.tiers[loaded.tier ?? 0] : p.tier ? content.tiers[p.tier] : null;
+  // Until the rank arrives, agent select's own does; a missing one doesn't mean unranked yet.
+  const ranked = loaded?.tier ?? p.tier ?? (loaded && !loaded.loading ? 0 : null);
+  const tier = ranked === null ? null : content.tiers[ranked];
   const locked = p.pick === 'locked';
   const hovering = p.pick === 'hovering';
   return (
@@ -127,9 +128,9 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
       </View>
       <View style={s.rank}>
         {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : null}
-        <T style={s.tierName} numberOfLines={1}>{tier?.name ?? (loaded ? 'Unranked' : '')}</T>
+        <T style={s.tierName} numberOfLines={1}>{tier?.name ?? (ranked === 0 ? 'Unranked' : '')}</T>
       </View>
-      {loaded ? (
+      {loaded && !(loaded.loading && loaded.kd === null) ? (
         <>
           <T style={[s.value, { color: kdColor(loaded.kd) }]} accessibilityLabel={`K/D ${fmt(loaded.kd, 2)}`}>{fmt(loaded.kd, 2)}</T>
           <T style={s.value} accessibilityLabel={`Win ${fmt(loaded.win, 0, '%')}`}>{fmt(loaded.win, 0, '%')}</T>

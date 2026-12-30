@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Session } from '../riot/auth';
-import { watchCatalog } from '../riot/catalog';
-import { EMPTY_CONTENT } from '../riot/content';
+import { EMPTY_CONTENT, loadContent } from '../riot/content';
 import { SessionKeeper, type Renew } from '../riot/session';
 import { StatsLoader } from '../riot/stats';
 import { Career } from './Career';
@@ -31,14 +30,18 @@ export function Main({ session, renew, onExpired = nothing, onSignIn, onSignOut 
   const status = useSyncExternalStore(keeper.subscribe, keeper.getStatus, keeper.getStatus);
 
   useEffect(() => keeper.adopt(session), [keeper, session]);
-  useEffect(() => watchCatalog(setContent), []);
+  useEffect(() => {
+    let alive = true;
+    loadContent((c) => { if (alive) setContent(c); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   const shared = { api, loader, me: session.puuid, content, onExpired };
   return (
     <Tabs
       inMatch={inMatch}
-      live={<Live {...shared} onMatch={setInMatch} />}
-      career={(active) => <NamedCareer {...shared} active={active} exitLabel="Sign out" onExit={onSignOut} />}
+      live={<Live {...shared} onMatch={setInMatch} connected={status === 'ok'} />}
+      career={(active) => <NamedCareer {...shared} active={active} inMatch={inMatch} exitLabel="Sign out" onExit={onSignOut} />}
       action={status !== 'ok' && onSignIn
         ? { label: status === 'signin' ? 'Sign in again' : 'Reconnect', onPress: onSignIn } : undefined}
     />

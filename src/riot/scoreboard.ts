@@ -44,7 +44,10 @@ const ENDS: Record<string, RoundEnd> = {
   Elimination: 'elimination', Detonate: 'detonation', Defuse: 'defuse', Surrendered: 'surrender', '': 'time',
 };
 /** Players come back to life here, so anything counted per round would mean nothing. */
-const RESPAWN_QUEUES = ['deathmatch', 'hurm', 'ggteam', 'snowball'];
+export const RESPAWN_QUEUES = ['deathmatch', 'hurm', 'ggteam', 'snowball'];
+/** In a custom game the queue is empty, but everyone still is their own team. */
+export const isDeathmatch = (d: any): boolean =>
+  d.matchInfo?.queueID === 'deathmatch' || Boolean(d.players?.some((p: any) => p.subject && p.teamId === p.subject));
 const TRADE_MS = 5000;
 const SPIKE_MS = 45_000;
 
@@ -76,8 +79,8 @@ function build(d: any, me: string): Scoreboard {
   const players: any[] = (d.players ?? []).filter((p: any) => p.stats);
   const results: any[] = d.roundResults ?? [];
   const queue = d.matchInfo?.queueID ?? '';
-  const deathmatch = queue === 'deathmatch';
-  const perRound = !RESPAWN_QUEUES.includes(queue);
+  const deathmatch = isDeathmatch(d);
+  const perRound = !deathmatch && !RESPAWN_QUEUES.includes(queue);
   const myTeam = players.find((p) => p.subject === me)?.teamId;
   const parties = numberRepeated(players.map((p) => (deathmatch ? undefined : p.partyId)));
   // In Deathmatch everyone is their own team.

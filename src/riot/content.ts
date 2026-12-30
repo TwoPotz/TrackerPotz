@@ -2,7 +2,7 @@ import { http, HttpError } from './http';
 
 export type Role = { name: string; icon: string };
 export type Content = {
-  /** `role` is missing if the catalog doesn't know it yet; nothing may depend on it being there. */
+  /** Maps are keyed by their ID in lower case. `role` is missing if the catalog doesn't know it yet; nothing may depend on it being there. */
   agents: Record<string, { name: string; icon: string; role?: Role }>;
   maps: Record<string, { name: string; image: string }>;
   tiers: Record<number, { name: string; icon: string; color: string }>;
@@ -34,7 +34,7 @@ const PARTS: Record<string, (data: any) => Partial<Content>> = {
     }])),
   }),
   'maps?language=en-US': (data) => ({
-    maps: Object.fromEntries(data.map((m: any) => [m.mapUrl, { name: m.displayName, image: m.listViewIcon ?? '' }])),
+    maps: Object.fromEntries(data.map((m: any) => [String(m.mapUrl).toLowerCase(), { name: m.displayName, image: m.listViewIcon ?? '' }])),
   }),
   'competitivetiers?language=en-US': (data) => ({
     tiers: Object.fromEntries(data.at(-1).tiers.map((t: any) =>
@@ -42,7 +42,7 @@ const PARTS: Record<string, (data: any) => Partial<Content>> = {
   }),
 };
 
-const RETRY_MS = [1_000, 3_000, 10_000];
+const RETRY_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
 
 async function fetchPart(path: string): Promise<Partial<Content>> {
   for (let attempt = 0; ; attempt++) {

@@ -8,7 +8,7 @@ import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-nati
 import {
   createSession, explain, fetchClientVersion, OFFLINE, renewSession, RIOT_DOWN, type Session, type Tokens,
 } from './src/riot/auth';
-import { getCatalog } from './src/riot/catalog';
+import { loadContent } from './src/riot/content';
 import { AutoLogin, type SilentFailure } from './src/ui/AutoLogin';
 import { Demo } from './src/ui/Demo';
 import { onForeground } from './src/ui/foreground';
@@ -26,7 +26,7 @@ type Screen =
 
 /** Public data that doesn't need a session, requested while the silent sign-in is running. */
 function warmUp() {
-  getCatalog().catch(() => {});
+  loadContent().catch(() => {});
   const version = fetchClientVersion();
   version.catch(() => {});
   return version;

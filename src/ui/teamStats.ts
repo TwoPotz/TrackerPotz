@@ -2,9 +2,8 @@ import type { Player } from '../riot/live';
 import type { Stats } from '../riot/stats';
 import { fmt } from './format';
 
-/** Stats may arrive in parts: while `loading`, a null field is still on its way. */
-export type TeamStats = Stats & { loading?: boolean; streak?: number | null };
-export type StatsState = Record<string, TeamStats | 'error' | undefined>;
+/** While `loading`, a null field is still on its way. */
+export type StatsState = Record<string, Stats | 'error' | undefined>;
 
 const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
@@ -18,9 +17,12 @@ export function teamAverage(players: Player[], stats: StatsState, enemy: boolean
   return { kd: mean(known.flatMap((r) => (r.kd === null ? [] : [r.kd]))), tier: tier === null ? null : Math.round(tier) };
 }
 
-/** Two in a row happens all the time; from three it says something. */
-export const shownStreak = (streak?: number | null) =>
-  streak && Math.abs(streak) >= 3 ? { won: streak > 0, count: Math.abs(streak) } : null;
+/**
+ * Two in a row happens all the time; from three it says something. Never for hidden players: how their last
+ * games went could help recognize them.
+ */
+export const shownStreak = (p: Player, streak?: number) =>
+  !p.hidden && streak && Math.abs(streak) >= 3 ? { won: streak > 0, count: Math.abs(streak) } : null;
 
 /** Each poll brings new player objects, so they are compared by what the row shows. */
 export const samePlayer = (a: Player, b: Player) =>
@@ -39,7 +41,7 @@ export function rowLabel(p: Player, stats: StatsState[string], agent: string, ra
     if (stats.kd !== null) parts.push(`K/D ${fmt(stats.kd, 2)}`);
     if (stats.hs !== null) parts.push(`headshots ${fmt(stats.hs, 0, '%')}`);
     if (stats.win !== null) parts.push(`wins ${fmt(stats.win, 0, '%')}`);
-    const streak = shownStreak(stats.streak);
+    const streak = shownStreak(p, stats.streak);
     if (streak) parts.push(`${streak.won ? 'won' : 'lost'} the last ${streak.count}`);
   }
   return parts.filter(Boolean).join(', ');

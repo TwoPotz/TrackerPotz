@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_AGENT_SELECT, DEMO_CONTENT, DEMO_MATCH, DEMO_PICKS, demoCareer } from '../src/riot/demo';
+import { DEMO_AGENT_SELECT, DEMO_CONTENT, DEMO_MATCH, demoCareer } from '../src/riot/demo';
 import { toScoreboard } from '../src/riot/scoreboard';
 
 const player = (subject: string, teamId: string, over = {}) => ({
@@ -99,8 +99,8 @@ describe('demo', () => {
   });
   it('shows agent select with allies only, in every state', () => {
     expect(DEMO_AGENT_SELECT.players.some((p) => p.enemy)).toBe(false);
-    expect(new Set(Object.values(DEMO_PICKS))).toEqual(new Set(['locked', 'selected', '']));
-    for (const p of DEMO_AGENT_SELECT.players) expect(Boolean(p.agentId)).toBe(DEMO_PICKS[p.puuid] !== '');
+    expect(new Set(DEMO_AGENT_SELECT.players.map((p) => p.pick))).toEqual(new Set(['locked', 'hovering', 'none']));
+    for (const p of DEMO_AGENT_SELECT.players) expect(Boolean(p.agentId)).toBe(p.pick !== 'none');
     for (const p of DEMO_MATCH.players) expect(DEMO_CONTENT.agents[p.agentId]).toBeDefined();
   });
 });

@@ -72,7 +72,7 @@ function gamesOf(puuid: string, loaded: any[], queues: string[]): Game[] {
     const teams: any[] = d.teams ?? [];
     games.push({
       agentId: String(p.characterId ?? '').toLowerCase(),
-      mapId: d.matchInfo.mapId ?? '',
+      mapId: String(d.matchInfo.mapId ?? '').toLowerCase(),
       startedAt: d.matchInfo.gameStartMillis ?? 0,
       result: teams.find((t) => t.teamId === p.teamId)?.won ? 'win' : teams.some((t) => t.won) ? 'loss' : 'draw',
       kills: p.stats.kills,

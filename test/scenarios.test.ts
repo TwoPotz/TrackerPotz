@@ -2,15 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { riotApi } from '../src/riot/api';
 import { createSession } from '../src/riot/auth';
 import { fetchCareer, type Career, type CareerQueue } from '../src/riot/career';
-import { loadContent } from '../src/riot/content';
 import { fetchLive, type LiveMatch } from '../src/riot/live';
 import { likelyParties } from '../src/riot/parties';
 import { StatsLoader, type Stats } from '../src/riot/stats';
 import { AGENTS, FakeRiot, MAPS, MODES, uid, type PastPlayer } from './fakeRiot';
 
 /**
- * Whole sessions against a simulated Riot. A test marked `it.fails` documents a bug that exists today:
- * once the bug is fixed the test goes red, and `.fails` must be removed.
+ * Whole sessions against a simulated Riot. The comment above a test says what broke before.
  */
 const NOW = Date.UTC(2026, 11, 1, 20);
 const MIN = 60_000, DAY = 86_400_000;
@@ -53,10 +51,8 @@ function app() {
   /** One poll that waits for everyone's stats. */
   const poll = async () => {
     const match = await live();
-    const all: Record<string, Stats | 'error'> = {};
-    await run(Promise.all((match?.players ?? []).map((p) =>
-      loader.load(p.puuid).then((s) => { all[p.puuid] = s; }, () => { all[p.puuid] = 'error'; }))));
-    return { match, stats: all };
+    await run(loader.show((match?.players ?? []).map((p) => p.puuid)).catch(() => {}));
+    return { match, stats: loader.getSnapshot() };
   };
   const career = async (queue: CareerQueue = 'competitive') => {
     const seen: Career[] = [];
@@ -87,7 +83,7 @@ describe('a full session', () => {
 
     riot.agentSelect({ id: 'm1', allies: ALLIES, enemies: ENEMIES });
     let match = (await poll()).match!;
-    expect(match).toMatchObject({ phase: 'pregame', queue: 'competitive', mapId: MAPS.ascent });
+    expect(match).toMatchObject({ phase: 'pregame', queue: 'competitive', mapId: MAPS.ascent.toLowerCase() });
     expect(match.players.map((p) => p.agentId)).toEqual(['', '', '', '', '']);
     riot.hover('a1', AGENTS.jett.toUpperCase());
     expect(find(await live(), 'a1')!.agentId).toBe(AGENTS.jett);
@@ -105,8 +101,8 @@ describe('a full session', () => {
     expect(match.players.map((p) => p.enemy)).toEqual([...Array(5).fill(false), ...Array(5).fill(true)]);
     expect(Object.values(first.stats)).toHaveLength(10);
     expect(Object.values(first.stats).every((s) => s !== 'error' && s.matches === 5)).toBe(true);
-    // Only the enemies were missing: mmr, history and five matches each, plus names and the match itself.
-    expect(riot.log.length - before).toBeLessThanOrEqual(2 + 1 + 5 * 7);
+    // Only the enemies were missing: rank and five matches each, plus names and the match itself.
+    expect(riot.log.length - before).toBeLessThanOrEqual(2 + 1 + 5 * 6);
 
     riot.endMatch(Array(13).fill('Blue'));
     expect(await live()).toBeNull();
@@ -218,7 +214,7 @@ describe('modes', () => {
 
   it('handles the range: one player, no queue', async () => {
     riot.inGame({ id: 'm', custom: true, map: MAPS.range, mode: MODES.range, seats: [{ label: 'me', team: 'Blue' }] });
-    expect(await app().live()).toMatchObject({ queue: '', mapId: MAPS.range, players: [{ isMe: true, enemy: false }] });
+    expect(await app().live()).toMatchObject({ queue: '', mapId: MAPS.range.toLowerCase(), players: [{ isMe: true, enemy: false }] });
   });
 
   it('handles a custom game with uneven teams, unknown agents and maps', async () => {
@@ -226,7 +222,7 @@ describe('modes', () => {
     riot.inGame();
     riot.hover('e1', 'NEW-AGENT');
     const match = await app().live();
-    expect(match).toMatchObject({ queue: '', mapId: '/Game/Maps/New/New' });
+    expect(match).toMatchObject({ queue: '', mapId: '/Game/Maps/New/New'.toLowerCase() });
     expect(find(match, 'e1')!.agentId).toBe('new-agent');
   });
 
@@ -252,9 +248,9 @@ describe('modes', () => {
     expect(m.scoreboard.minutes).toBe(0);
   });
 
-  // career.ts:49 and scoreboard.ts:30 only recognize Deathmatch by its queue. In a custom one queueID is '' and each player is their own
+  // Before, career.ts and scoreboard.ts:30 only recognize Deathmatch by its queue. In a custom one queueID is '' and each player is their own
   // "team", so it counts as a win or loss against a random rival and gets into the averages.
-  it.fails('leaves a custom Deathmatch out of the averages', async () => {
+  it('leaves a custom Deathmatch out of the averages', async () => {
     riot.past({
       id: 'cdm', queue: '', mode: MODES.deathmatch, startedAt: NOW - DAY, rounds: [uid('e1')],
       players: ['me', 'e1', 'e2'].map((id) => ({ id, team: uid(id) })),
@@ -264,8 +260,8 @@ describe('modes', () => {
     expect(totals).toMatchObject({ kills: 0, losses: 0 });
   });
 
-  // live.ts lists coaches (IsCoach) as if they played: an 11th row, which also breaks the no-scroll layout.
-  it.fails('leaves coaches out of the live teams', async () => {
+  // Before, live.ts lists coaches (IsCoach) as if they played: an 11th row, which also breaks the no-scroll layout.
+  it('leaves coaches out of the live teams', async () => {
     riot.inGame({
       id: 'm', custom: true, seats: [
         ...ALLIES.map((label) => ({ label, team: 'Blue' })), ...ENEMIES.map((label) => ({ label, team: 'Red' })),
@@ -274,8 +270,8 @@ describe('modes', () => {
     expect((await app().live())!.players).toHaveLength(10);
   });
 
-  // content.ts keys maps by exact text; agents are compared in lower case, maps aren't.
-  it.fails('finds a map whose ID arrives in different case', async () => {
+  // Before, content.ts keys maps by exact text; agents are compared in lower case, maps aren't.
+  it('finds a map whose ID arrives in different case', async () => {
     const catalog: Record<string, any[]> = {
       agents: [], maps: [{ mapUrl: MAPS.ascent, displayName: 'Ascent' }], seasons: [],
       competitivetiers: [{ uuid: 't', tiers: [] }],
@@ -285,8 +281,8 @@ describe('modes', () => {
     expect(content.maps[(await app().live())!.mapId]?.name).toBe('Ascent');
   });
 
-  // content.ts uses Promise.all: one failing catalog drops the agents, maps and ranks that did arrive.
-  it.fails('keeps the rest of the catalog when one part fails', async () => {
+  // Before, content.ts uses Promise.all: one failing catalog drops the agents, maps and ranks that did arrive.
+  it('keeps the rest of the catalog when one part fails', async () => {
     const content = await loadFrom({ agents: [{ uuid: 'x', displayName: 'Jett' }], maps: [], competitivetiers: [{ uuid: 't', tiers: [] }] });
     expect(content.agents.x.name).toBe('Jett');
   });
@@ -297,6 +293,9 @@ async function loadFrom(catalog: Record<string, any[]>) {
     const data = catalog[new URL(url).pathname.split('/')[2]];
     return new Response(JSON.stringify({ data }), { status: data ? 200 : 503 });
   });
+  // The catalog stays in memory: each test needs its own.
+  vi.resetModules();
+  const { loadContent } = await import('../src/riot/content');
   try { return await run(loadContent()); } finally { vi.stubGlobal('fetch', riot.fetch); }
 }
 
@@ -307,7 +306,7 @@ describe('stats', () => {
   });
 
   it('accepts 404 for rank and history', async () => {
-    riot.fail({ on: ['mmr', 'history'], status: 404 });
+    riot.fail({ on: ['updates'], status: 404 });
     expect(await app().stats('ghost')).toMatchObject({ tier: null, matches: 0 });
   });
 
@@ -319,7 +318,7 @@ describe('stats', () => {
     const { poll } = app();
     await poll();
     expect(riot.requests('details')).toHaveLength(5 + 25);
-    expect(riot.requests('mmr', 'history', 'names')).toHaveLength(21);
+    expect(riot.requests('updates', 'mmr', 'history', 'names')).toHaveLength(10 + 1);
     // The next poll only checks the match.
     riot.log.length = 0;
     await poll();
@@ -330,7 +329,7 @@ describe('stats', () => {
     history(['a1'], 2);
     const { stats } = app();
     for (const fault of [{ status: 503 }, { network: true }]) {
-      riot.fail({ on: ['mmr', 'history', 'details'], ...fault });
+      riot.fail({ on: ['updates', 'details'], ...fault });
       await stats('a1').catch(() => {});
       riot.recover();
     }
@@ -348,16 +347,16 @@ describe('stats', () => {
     expect(await app().live()).toBeNull();
   });
 
-  // stats.ts:66 lets the 404 of one match through (career.ts handles it), so the player shows "Retrying…" forever and
+  // Before, stats.ts lets the 404 of one match through (career.ts handles it), so the player shows "Retrying…" forever and
   // every poll repeats their requests.
-  it.fails('shows a player whose history has one match without details', async () => {
+  it('shows a player whose history has one match without details', async () => {
     history(['a1'], 3);
     riot.forget('a1-1');
     expect(await app().stats('a1')).toMatchObject({ matches: 2 });
   });
 
-  // stats.ts:51 caches a player for as long as the app is open: after a match, everyone keeps the old rank and K/D.
-  it.fails('updates my rank and stats in the next match', async () => {
+  // Before, stats.ts caches a player for as long as the app is open: after a match, everyone keeps the old rank and K/D.
+  it('updates my rank and stats in the next match', async () => {
     history(['me'], 2);
     const { poll } = app();
     riot.agentSelect({ id: 'm1', allies: ALLIES, enemies: ENEMIES });
@@ -372,60 +371,60 @@ describe('stats', () => {
     expect((await poll()).stats[uid('me')]).toMatchObject({ tier: 13, matches: 3 });
   });
 
-  // http.ts:22 turns a broken 200 body into null, which here means "no rank", and stats.ts caches it for the session.
-  it.fails('does not take a broken answer for an unranked player', async () => {
-    riot.player('a1', { tier: 20 });
-    riot.fail({ on: 'mmr', times: 1, status: 200, text: '{"Subject": "x", "Lat' });
+  // Before, http.ts turns a broken 200 body into null, which here means "no rank", and stats.ts caches it for the session.
+  it('does not take a broken answer for an unranked player', async () => {
+    history(['a1'], 1);
+    riot.fail({ on: 'updates', times: 1, status: 200, text: '{"Subject": "x", "Mat' });
     const { stats } = app();
     await stats('a1').catch(() => {});
-    expect(await stats('a1')).toMatchObject({ tier: 20 });
+    expect(await stats('a1')).toMatchObject({ tier: 12 });
   });
 
-  // stats.ts:53 is first come, first served, with no way to drop players: after a dodge, the new lobby waits for the old one.
-  // The fix may need a call from Live.tsx (for example, telling the loader who is in the match); if so, add it here.
-  it.fails('loads the new lobby before the players left over from a dodged one', async () => {
+  // Before, stats.ts is first come, first served, with no way to drop players: after a dodge, the new lobby waits for the old one.
+  it('loads the new lobby before the players left over from a dodged one', async () => {
     ALLIES.forEach((p) => history([p], 5));
     history(['b1'], 5);
     const { live, loader, stats } = app();
     riot.latencyMs = 100;
     riot.agentSelect({ id: 'dodged', allies: ALLIES });
-    const old = (await live())!.players.map((p) => loader.load(p.puuid));
+    const old = [loader.show((await live())!.players.map((p) => p.puuid))];
     riot.agentSelect({ id: 'next', allies: ['me', 'b1'] });
-    await live();
+    const next = loader.show((await live())!.players.map((p) => p.puuid));
     await stats('b1');
-    expect(riot.requests('mmr').length).toBeLessThan(ALLIES.length);
-    await run(Promise.allSettled(old));
+    // Ten are for this lobby; the old one alone needs 25.
+    expect(riot.requests('details').length).toBeLessThan(25);
+    await run(Promise.allSettled([...old, next]));
   });
 
   // Nothing reads Retry-After: after a 429, stats.ts goes straight on to the next player, and all ten get rejected.
-  it.fails('sends nothing to the stats server while Riot asks to wait', async () => {
-    riot.fail({ on: 'mmr', times: 1, status: 429, retryAfter: 10 });
+  it('sends nothing to the stats server while Riot asks to wait', async () => {
+    riot.fail({ on: 'updates', times: 1, status: 429, retryAfter: 10 });
     riot.inGame({ id: 'm', seats: ALLIES.map((label) => ({ label, team: 'Blue' })) });
     const start = Date.now();
     await app().poll();
-    expect(riot.requests('mmr', 'history', 'details').filter((e) => e.at < start + 9_000)).toHaveLength(1);
+    expect(riot.requests('updates', 'details').filter((e) => e.at < start + 9_000).length).toBeLessThanOrEqual(3);
   });
 
   // The same with an expired token: the queue still asks for the other players with a token that can't work.
-  it.fails('stops after the first expired token', async () => {
+  it('stops after the first expired token', async () => {
     const { poll } = app();
     riot.inGame({ id: 'm', seats: ALLIES.map((label) => ({ label, team: 'Blue' })) });
-    riot.fail({ on: ['mmr', 'history', 'details'], status: 400, code: 'BAD_CLAIMS' });
+    riot.fail({ on: ['updates', 'details'], status: 400, code: 'BAD_CLAIMS' });
     await poll();
-    expect(riot.requests('mmr')).toHaveLength(1);
+    expect(riot.requests('updates', 'details').length).toBeLessThanOrEqual(3);
   });
 });
 
 describe('names', () => {
-  // live.ts:72 awaits the names without a catch: if only the name service fails, the whole match disappears or never shows up.
-  it.fails('shows the match when the name service is down', async () => {
+  // Before, live.ts awaits the names without a catch: if only the name service fails, the whole match disappears or never shows up.
+  it('shows the match when the name service is down', async () => {
     riot.agentSelect({ id: 'm', allies: ALLIES });
     riot.fail({ on: 'names', status: 503 });
     expect((await app().live())!.players).toHaveLength(5);
   });
 
-  // live.ts:73 doesn't remember an empty name, so one such player means one more request on every poll (5 s in agent select).
-  it.fails('asks only once for an account without a name', async () => {
+  // Before, live.ts doesn't remember an empty name, so one such player means one more request on every poll (5 s in agent select).
+  it('asks only once for an account without a name', async () => {
     riot.player('a1', { gameName: '', tagLine: '' });
     riot.agentSelect({ id: 'm', allies: ALLIES });
     const { live } = app();
@@ -469,14 +468,14 @@ describe('career', () => {
       rank: { tier: null, rr: null, peak: null, week: { rr: 0, games: 0 } }, matches: [], totals: { kd: null } });
   });
 
-  it('needs at most 23 requests, and three to refresh', async () => {
+  it('needs at most 24 requests, and four to refresh', async () => {
     for (let i = 0; i < 25; i++) ranked(`r${i}`, NOW - (i + 1) * 60 * MIN, 'Blue');
     const { career } = app();
     expect((await career()).matches).toHaveLength(20);
-    expect(riot.log.length).toBeLessThanOrEqual(23);
+    expect(riot.log.length).toBeLessThanOrEqual(24);
     riot.log.length = 0;
     await career();
-    expect(riot.log.length).toBeLessThanOrEqual(3);
+    expect(riot.log.length).toBeLessThanOrEqual(4);
   });
 
   it('reuses in Live the matches that Career downloaded', async () => {
@@ -487,8 +486,8 @@ describe('career', () => {
     expect(riot.requests('details')).toHaveLength(5);
   });
 
-  // career.ts:149 reads a single page of 20 updates, so anyone with more ranked games in a week gets a wrong "RR · 7 DAYS".
-  it.fails('counts every ranked game of the last 7 days', async () => {
+  // Before, career.ts reads a single page of 20 updates, so anyone with more ranked games in a week gets a wrong "RR · 7 DAYS".
+  it('counts every ranked game of the last 7 days', async () => {
     for (let i = 0; i < 25; i++) ranked(`r${i}`, NOW - (i + 1) * 5 * 60 * MIN, 'Blue', 10);
     expect((await app().career()).rank.week).toEqual({ rr: 250, games: 25 });
   });

@@ -111,12 +111,6 @@ describe('career loading', () => {
     await load('competitive');
     expect(log).toEqual(['history:competitive', 'mmr', 'r1', 'r2']);
   });
-  it('asks the loader to put the live match first', async () => {
-    const { api } = setup();
-    const match = vi.fn(async (_id: string, _priority?: 'low') => detail('competitive', 1));
-    await fetchCareer(api, { match }, 'me', 'competitive', [], () => true);
-    expect(match.mock.calls).toEqual([['r1', 'low'], ['r2', 'low']]);
-  });
 });
 
 describe('career figures', () => {

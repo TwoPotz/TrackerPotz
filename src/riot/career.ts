@@ -1,5 +1,5 @@
 import type { RiotApi } from './api';
-import { toScoreboard, type Scoreboard } from './scoreboard';
+import { isDeathmatch, RESPAWN_QUEUES, toScoreboard, type Scoreboard } from './scoreboard';
 import { rethrowUnless404 } from './stats';
 
 /** A single page of Riot's match history. */
@@ -31,7 +31,7 @@ export type CareerMatch = {
   hs: number | null;
   /** Hits behind `hs`, so several matches average by hit and not by match. */
   hits?: { head: number; total: number };
-  /** Average combat score per round. */
+  /** Average combat score per round; null where players respawn. */
   acs: number | null;
   /** RR won or lost; null if the match isn't competitive. */
   rr: number | null;
@@ -54,8 +54,8 @@ export type Insights = {
 /** Totals, insights and the chart leave out Deathmatch, which would skew them. */
 export type Career = { rank: Rank; totals: Totals; insights: Insights; matches: CareerMatch[] };
 
-/** StatsLoader, seen from here. 'low' asks it to serve the live match first; a loader without priorities ignores it. */
-export type MatchSource = { match(id: string, priority?: 'low'): Promise<any> };
+/** StatsLoader, seen from here. */
+export type MatchSource = { match(id: string): Promise<any>; drop?(owner: string): void };
 
 export function toCareerMatch(id: string, d: any, me: string, rr: number | null): CareerMatch | null {
   const p = d?.players?.find((x: any) => x.subject === me);
@@ -64,12 +64,12 @@ export function toCareerMatch(id: string, d: any, me: string, rr: number | null)
   const teams: any[] = d.teams ?? [];
   const mine = teams.find((t) => t.teamId === p.teamId);
   const other = teams.find((t) => t.teamId !== p.teamId);
-  const isTeamMode = queue !== 'deathmatch' && mine && other;
+  const isTeamMode = !isDeathmatch(d) && mine && other;
   const hits = countHits(d, me);
   let scoreboard: Scoreboard | undefined;
   return {
     id, queue, rr,
-    mapId: d.matchInfo?.mapId ?? '',
+    mapId: String(d.matchInfo?.mapId ?? '').toLowerCase(),
     startedAt: d.matchInfo?.gameStartMillis ?? 0,
     agentId: String(p.characterId ?? '').toLowerCase(),
     result: !isTeamMode ? null : mine.won ? 'win' : other.won ? 'loss' : 'draw',
@@ -79,7 +79,7 @@ export function toCareerMatch(id: string, d: any, me: string, rr: number | null)
     assists: p.stats.assists,
     hits,
     hs: hits.total ? (100 * hits.head) / hits.total : null,
-    acs: p.stats.roundsPlayed ? p.stats.score / p.stats.roundsPlayed : null,
+    acs: p.stats.roundsPlayed && !isDeathmatch(d) && !RESPAWN_QUEUES.includes(queue) ? p.stats.score / p.stats.roundsPlayed : null,
     get scoreboard() { return (scoreboard ??= toScoreboard(d, me)); },
   };
 }
@@ -312,7 +312,14 @@ export async function fetchCareer(
 ): Promise<void> {
   const publish = () => onUpdate(cache.view(queue, preAscendantSeasons)!);
 
-  await cache.request('updates', FRESH_MS, () => api.competitiveUpdates(me, CAREER_MATCHES));
+  await cache.request('updates', FRESH_MS, async () => {
+    const first = await api.competitiveUpdates(me, CAREER_MATCHES);
+    const list: any[] = first?.Matches ?? [];
+    // Riot gives 20 per page, and some people play more ranked games than that in a week.
+    if (list.length < CAREER_MATCHES || Date.now() - list.at(-1).MatchStartTime >= WEEK_MS) return first;
+    const second = await api.competitiveUpdates(me, CAREER_MATCHES, CAREER_MATCHES).catch(rethrowUnless404);
+    return { ...first, Matches: [...list, ...(second?.Matches ?? [])] };
+  });
   cache.updateRr();
   if (!publish()) return;
   const history = await cache.request(queue, FRESH_MS, () => api.history(me, CAREER_MATCHES, queue === 'all' ? undefined : queue));
@@ -321,10 +328,12 @@ export async function fetchCareer(
   await cache.request('mmr', Infinity, () => api.mmr(me));
   if (!publish()) return;
 
-  for (const id of historyIds(history)) {
-    if (cache.has(id)) continue;
-    cache.add(id, await loader.match(id, 'low').catch(rethrowUnless404));
-    if (cache.has(id) && !publish()) return;
-  }
+  // The loader decides how many go at once and gives way to the live match.
+  let wanted = true;
+  await Promise.all(historyIds(history).filter((id) => !cache.has(id)).map(async (id) => {
+    cache.add(id, await loader.match(id).catch(rethrowUnless404));
+    if (wanted && cache.has(id)) wanted = publish();
+  }));
+  if (!wanted) return;
   cache.finish(queue);
 }
