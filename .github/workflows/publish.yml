@@ -3,7 +3,8 @@ name: iPhone app
 on:
   push:
     branches: [main, claude/gracious-brown-vxigv1]
-    paths-ignore: ['desktop/**', '.github/workflows/desktop.yml', '*.md']
+    # Every update is downloaded before the app opens, so changes that don't reach the iPhone aren't published.
+    paths-ignore: ['desktop/**', 'docs/**', '.github/workflows/desktop.yml', '*.md']
   workflow_dispatch:
 
 permissions:

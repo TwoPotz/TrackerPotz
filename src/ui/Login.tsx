@@ -1,24 +1,29 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { AUTHORIZE_URL, LOGOUT_URL, parseRedirect, type Tokens } from '../riot/auth';
+import { authRequest, carriesToken, LOGOUT_URL, OFFLINE, parseRedirect, type Tokens } from '../riot/auth';
 import { C } from './theme';
 
-type Props = { logout: boolean; onTokens: (t: Tokens) => void; onCancel: () => void };
+type Props = { logout: boolean; onTokens: (t: Tokens) => void; onCancel: () => void; onError: (message: string) => void };
 
 /** Riot's real page. The app only watches the final URL; it injects no JS and never reads the form. */
-export function Login({ logout, onTokens, onCancel }: Props) {
-  const [url, setUrl] = useState(logout ? LOGOUT_URL : AUTHORIZE_URL);
+export function Login({ logout, onTokens, onCancel, onError }: Props) {
+  const [request] = useState(authRequest);
+  const [url, setUrl] = useState(logout ? LOGOUT_URL : request.url);
   const [host, setHost] = useState('auth.riotgames.com');
   const done = useRef(false);
 
+  const finish = (action: () => void) => {
+    if (done.current) return;
+    done.current = true;
+    action();
+  };
+  /** True if the page must not load. */
   const capture = (next: string) => {
-    const tokens = parseRedirect(next);
-    if (tokens && !done.current) {
-      done.current = true;
-      onTokens(tokens);
-    }
-    return tokens !== null;
+    const tokens = parseRedirect(next, request.nonce);
+    if (tokens) finish(() => onTokens(tokens));
+    else if (carriesToken(next)) finish(() => onError('That sign-in answer didn’t match this attempt. Try again.'));
+    return tokens !== null || carriesToken(next);
   };
 
   return (
@@ -38,7 +43,8 @@ export function Login({ logout, onTokens, onCancel }: Props) {
           capture(n.url);
           setHost(n.url.split('/')[2] ?? '');
         }}
-        onLoadEnd={() => { if (url === LOGOUT_URL) setUrl(AUTHORIZE_URL); }}
+        onLoadEnd={() => { if (url === LOGOUT_URL) setUrl(request.url); }}
+        onError={() => finish(() => onError(OFFLINE))}
         startInLoadingState
         renderLoading={() => <ActivityIndicator style={StyleSheet.absoluteFill} color={C.accent} />}
         style={s.fill}

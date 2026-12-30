@@ -3,9 +3,9 @@ import Svg, { Circle } from 'react-native-svg';
 import { Logo } from './Logo';
 import { C, F } from './theme';
 
-type Props = { error?: string; checking?: boolean; connecting?: boolean; onSignIn: () => void; onDemo: () => void };
+type Props = { error?: string; checking?: boolean; connecting?: boolean; fontsReady?: boolean; onSignIn: () => void; onDemo: () => void };
 
-export function Home({ error, checking, connecting, onSignIn, onDemo }: Props) {
+export function Home({ error, checking, connecting, fontsReady = true, onSignIn, onDemo }: Props) {
   return (
     <View style={s.page}>
       <View style={s.hero}>
@@ -16,7 +16,8 @@ export function Home({ error, checking, connecting, onSignIn, onDemo }: Props) {
           </Svg>
           <Logo width={84} />
         </View>
-        <Text style={s.title}>TrackerPotz</Text>
+        {/* A new key, because text drawn before its font loads isn't redrawn. */}
+        <Text key={String(fontsReady)} style={[s.title, !fontsReady && s.invisible]}>TrackerPotz</Text>
         <Text style={s.text}>Ranks and stats for everyone in your Valorant match.</Text>
       </View>
       <View style={s.actions}>
@@ -63,6 +64,7 @@ const s = StyleSheet.create({
   rings: { position: 'absolute' },
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   title: { color: C.text, fontFamily: F.bold, fontSize: 48, marginTop: 10 },
+  invisible: { opacity: 0 },
   text: { color: C.dim, fontSize: 17, lineHeight: 24, textAlign: 'center', maxWidth: 300 },
   actions: { gap: 12 },
   connecting: { height: 112, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
