@@ -3,11 +3,11 @@ import { Image, ScrollView, StyleSheet, Text, View, type TextProps } from 'react
 import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
 import type { Parties } from '../riot/parties';
-import { RECENT_MATCHES } from '../riot/stats';
-import { fmt, matchLine } from './format';
+import { fmt, matchLine, rowsNote } from './format';
 import { LevelBadge } from './LevelBadge';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
+import { PlayerRow } from './PlayerSheet';
 import { rowLabel, samePlayer, shownRr, shownStreak, teamAverage, type StatsState } from './teamStats';
 import { C, F } from './theme';
 
@@ -16,17 +16,17 @@ export type { StatsState } from './teamStats';
 /** Ten rows fit without scrolling; only Deathmatch, with more players, needs it. */
 const MAX_FIT = 10;
 
-type Props = { match: LiveMatch; stats: StatsState; parties: Parties; content: Content };
+type Props = { match: LiveMatch; stats: StatsState; parties: Parties; content: Content; onOpen?: (p: Player) => void };
 
 /** Stats arrive one player at a time: only that player's row, and the header if an average moved, render again. */
-export const Team = memo(function Team({ match, stats, parties, content }: Props) {
+export const Team = memo(function Team({ match, stats, parties, content, onOpen }: Props) {
   const side = (enemy: boolean) => {
     const players = match.players.filter((p) => p.enemy === enemy);
     if (!players.length) return null;
     return (
       <>
         <SideHead enemy={enemy} />
-        {players.map((p) => <Row key={p.puuid} p={p} stats={stats[p.puuid]} party={parties[p.puuid]} content={content} />)}
+        {players.map((p) => <Row key={p.puuid} p={p} stats={stats[p.puuid]} party={parties[p.puuid]} content={content} onOpen={onOpen} />)}
       </>
     );
   };
@@ -42,8 +42,7 @@ export const Team = memo(function Team({ match, stats, parties, content }: Props
       {side(false)}
       {side(true)}
       <T style={s.note} numberOfLines={1}>
-        Last {RECENT_MATCHES} competitive matches
-        {Object.keys(parties).length ? ' · Same number: likely queued together' : null}
+        {rowsNote(Object.keys(parties).length > 0)}
       </T>
     </>
   );
@@ -119,9 +118,9 @@ function T(props: TextProps) {
 const kdColor = (kd: number | null) =>
   kd === null ? C.dim : kd >= 1.1 ? C.good : kd < 0.9 ? C.bad : C.text;
 
-type RowProps = { p: Player; stats: StatsState[string]; party?: number; content: Content };
+type RowProps = { p: Player; stats: StatsState[string]; party?: number; content: Content; onOpen?: (p: Player) => void };
 
-const Row = memo(function Row({ p, stats, party, content }: RowProps) {
+const Row = memo(function Row({ p, stats, party, content, onOpen }: RowProps) {
   const agent = content.agents[p.agentId];
   const [name, tag] = (p.name ?? '').split('#');
   const loaded = stats && stats !== 'error' ? stats : null;
@@ -132,7 +131,7 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   const streak = shownStreak(p, loaded?.streak);
   const rr = shownRr(p, stats);
   return (
-    <View style={[s.row, p.isMe && s.mine]} accessible accessibilityLabel={rowLabel(p, stats, agent?.name ?? 'Picking agent', rank, party)}>
+    <PlayerRow p={p} onOpen={onOpen} style={[s.row, p.isMe && s.mine]} accessibilityLabel={rowLabel(p, stats, agent?.name ?? 'Picking agent', rank, party)}>
       <View style={[s.edge, { backgroundColor: p.enemy ? C.bad : C.good }]} />
       <View style={s.icon}>
         {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.portrait} /> : null}
@@ -166,9 +165,9 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
           <Stat value={loaded?.win} suffix="%" loading={loading} />
         </View>
       )}
-    </View>
+    </PlayerRow>
   );
-}, (a, b) => a.stats === b.stats && a.party === b.party && a.content === b.content && samePlayer(a.p, b.p));
+}, (a, b) => a.onOpen === b.onOpen && a.stats === b.stats && a.party === b.party && a.content === b.content && samePlayer(a.p, b.p));
 
 type StatProps = { value?: number | null; digits?: number; suffix?: string; loading: boolean; color?: string };
 

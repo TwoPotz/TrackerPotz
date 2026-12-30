@@ -3,12 +3,12 @@ import { Image, StyleSheet, Text, View, type TextProps } from 'react-native';
 import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
 import type { Parties } from '../riot/parties';
-import { RECENT_MATCHES } from '../riot/stats';
 import { isForeground, onForeground } from './foreground';
-import { fmt, matchLine } from './format';
+import { fmt, matchLine, rowsNote } from './format';
 import { LevelBadge } from './LevelBadge';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
+import { PlayerRow } from './PlayerSheet';
 import { shownRr, type StatsState } from './teamStats';
 import { C, F } from './theme';
 
@@ -21,10 +21,11 @@ type Props = {
   content: Content;
   /** Goes below the team. Up to 150 px fit on the smallest screen without scrolling. */
   insights?: ReactNode;
+  onOpen?: (p: Player) => void;
 };
 
 /** Readable in a couple of seconds: who still has to pick, how good each ally is, and how long is left. */
-export function AgentSelect({ match, starting = false, stats, parties, content, insights }: Props) {
+export function AgentSelect({ match, starting = false, stats, parties, content, insights, onOpen }: Props) {
   const map = content.maps[match.mapId];
   const locked = match.players.filter((p) => p.pick === 'locked').length;
   const pending = !starting && match.players.some((p) => p.isMe && p.pick !== 'locked');
@@ -56,11 +57,10 @@ export function AgentSelect({ match, starting = false, stats, parties, content, 
         <T style={s.label}>WIN</T>
       </View>
       {match.players.map((p) => (
-        <Row key={p.puuid} p={p} stats={stats[p.puuid]} party={parties[p.puuid]} content={content} />
+        <Row key={p.puuid} p={p} stats={stats[p.puuid]} party={parties[p.puuid]} content={content} onOpen={onOpen} />
       ))}
       <T style={s.note} numberOfLines={1}>
-        Last {RECENT_MATCHES} competitive matches
-        {Object.keys(parties).length ? ' · Same number: likely queued together' : null}
+        {rowsNote(Object.keys(parties).length > 0)}
       </T>
       {insights ? <View style={s.insights}>{insights}</View> : null}
     </View>
@@ -99,9 +99,9 @@ function T(props: TextProps) {
 const kdColor = (kd: number | null) =>
   kd === null ? C.dim : kd >= 1.1 ? C.good : kd < 0.9 ? C.bad : C.text;
 
-type RowProps = { p: Player; stats: StatsState[string]; party?: number; content: Content };
+type RowProps = { p: Player; stats: StatsState[string]; party?: number; content: Content; onOpen?: (p: Player) => void };
 
-const Row = memo(function Row({ p, stats, party, content }: RowProps) {
+const Row = memo(function Row({ p, stats, party, content, onOpen }: RowProps) {
   const agent = content.agents[p.agentId];
   const loaded = stats && stats !== 'error' ? stats : null;
   // Until the rank arrives, agent select's own does; a missing one doesn't mean unranked yet.
@@ -111,7 +111,7 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   const locked = p.pick === 'locked';
   const hovering = p.pick === 'hovering';
   return (
-    <View style={[s.row, p.isMe && s.mine]}>
+    <PlayerRow p={p} onOpen={onOpen} style={[s.row, p.isMe && s.mine]}>
       <View style={[s.portrait, locked && s.portraitLocked, hovering && s.portraitHovering]}>
         {agent?.icon && (locked || hovering)
           ? <Image source={{ uri: agent.icon }} style={[s.icon, hovering && s.faded]} />
@@ -149,7 +149,7 @@ const Row = memo(function Row({ p, stats, party, content }: RowProps) {
           <View style={s.cell}><Skeleton style={s.bone} /></View>
         </View>
       )}
-    </View>
+    </PlayerRow>
   );
 });
 

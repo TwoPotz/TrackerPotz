@@ -1,4 +1,4 @@
-import { toCareerMatch, toInsights, type Career, type CareerMatch, type CareerQueue } from './career';
+import { toCareerMatch, toInsights, toTotals, type Career, type CareerMatch, type CareerQueue } from './career';
 import type { Content } from './content';
 import type { LiveMatch, Pick } from './live';
 import type { Parties } from './parties';
@@ -53,8 +53,8 @@ export const DEMO_STATS: Record<string, Stats> = {
 
 export const DEMO_PARTIES: Parties = { me: 1, b: 1, f: 2, h: 2, i: 2 };
 
-/** The allies of the live match, so agent select has recent games to talk about. */
-const FRIENDS = ['b', 'c', 'd', 'e'];
+/** The other players of the live match, in the order demoDetails gives them agents. */
+const OTHERS = ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
 const ENEMIES = ['reyna', 'sova', 'viper', 'raze', 'cypher'];
 const TIERS = [16, 13, 18, 16, 0, 16, 18, 13, 16, 13];
 
@@ -82,7 +82,7 @@ export function demoDetails({ id, mapId, agentId, queue, hoursAgo, rounds, skill
   const deathmatch = queue === 'deathmatch';
   const allies = ['sova', 'killjoy', 'omen', 'sage', 'jett'].filter((a) => a !== agentId).slice(0, 4);
   const players = [agentId, ...allies, ...ENEMIES].map((characterId, i) => ({
-    subject: i ? FRIENDS[i - 1] ?? `p${i}` : 'me', teamId: deathmatch ? `p${i}` : i < 5 ? 'Blue' : 'Red', characterId, competitiveTier: TIERS[i],
+    subject: i ? OTHERS[i - 1] : 'me', teamId: deathmatch ? `p${i}` : i < 5 ? 'Blue' : 'Red', characterId, competitiveTier: TIERS[i],
     partyId: i < 2 ? 'ours' : i > 4 && i < 8 ? 'theirs' : `solo${i}`,
     stats: { kills: 0, deaths: 0, assists: 0, score: 0, roundsPlayed: rounds.length },
   }));
@@ -172,7 +172,7 @@ const PLANS: Plan[] = [
 ];
 
 let played: { match: CareerMatch; details: any }[] | null = null;
-const careers = new Map<CareerQueue, Career>();
+const careers = new Map<string, Career>();
 
 /** Built when the demo opens, not when the app does, and only once. */
 function demoMatches() {
@@ -185,9 +185,37 @@ function demoMatches() {
 /** What StatsLoader would have loaded. */
 export const demoLoaded = (): any[] => demoMatches().map((x) => x.details);
 
-export function demoCareer(queue: CareerQueue): Career {
-  const known = careers.get(queue);
+/** Someone else's side of the same matches. */
+function theirCareer(queue: CareerQueue, who: string): Career {
+  const { tier, rr = 0 } = DEMO_STATS[who];
+  const matches = demoMatches().map(({ details, match }, i) => {
+    const theirs = toCareerMatch(PLANS[i].id, details, who, null)!;
+    const change = match.rr === null ? null : Math.abs(match.rr) * (theirs.result === 'win' ? 1 : -1);
+    return tier ? toCareerMatch(PLANS[i].id, details, who, change)! : theirs;
+  }).filter((m) => tier || m.queue !== 'competitive');
+  const changes = matches.flatMap((m) => (m.rr === null ? [] : [m.rr]));
+  let value = (tier ?? 0) * 100 + rr;
+  const history = [value, ...changes.slice(0, -1).map((change) => (value -= change))].reverse()
+    .map((v) => ({ value: v, tier: Math.floor(v / 100), rr: v % 100 }));
+  const shown = matches.filter((m) => queue === 'all' || m.queue === queue);
+  return {
+    rank: {
+      tier, rr: tier ? rr : null, peak: tier || null, week: { rr: changes.reduce((a, b) => a + b, 0), games: changes.length },
+      history: tier ? history : [],
+    },
+    totals: toTotals(shown), insights: toInsights(shown), matches: shown,
+  };
+}
+
+export function demoCareer(queue: CareerQueue, who = 'me'): Career {
+  const key = `${queue} ${who}`;
+  const known = careers.get(key);
   if (known) return known;
+  if (who !== 'me') {
+    const theirs = theirCareer(queue, who);
+    careers.set(key, theirs);
+    return theirs;
+  }
   const shown = demoMatches().filter(({ match }) => queue === 'all' || match.queue === queue);
   const counted = shown.filter(({ match }) => match.result);
   const matches = shown.map((x) => x.match);
@@ -203,7 +231,7 @@ export function demoCareer(queue: CareerQueue): Career {
     insights: toInsights(matches),
     matches,
   };
-  careers.set(queue, career);
+  careers.set(key, career);
   return career;
 }
 

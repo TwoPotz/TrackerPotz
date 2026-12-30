@@ -1,20 +1,24 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { RiotApi } from '../riot/api';
+import { CareerCache } from '../riot/career';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
-import { fetchLive, type LiveMatch, type MyParty } from '../riot/live';
+import { fetchLive, type LiveMatch, type MyParty, type Player } from '../riot/live';
 import { PartyTracker } from '../riot/parties';
 import { advance, failed, newTrack, nextProbe, waitFor, type Phase, type Track } from '../riot/polling';
 import { scoutTeam } from '../riot/scouting';
 import type { StatsLoader } from '../riot/stats';
 import { AgentSelect } from './AgentSelect';
+import { Career } from './Career';
+import { PlayerSheet } from './PlayerSheet';
 import { Team } from './Team';
 import { TeamInsights } from './TeamInsights';
 import { isForeground, onForeground } from './foreground';
 import { useKeepAwake } from './keepAwake';
 import { Radar } from './motion';
+import { canOpen } from './teamStats';
 import { C, F } from './theme';
 import { useStats } from './useStats';
 
@@ -48,6 +52,14 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
   const scout = useMemo(() => (match?.phase !== 'pregame' ? null : scoutTeam({
     match, stats, loaded: loader.loaded, content, meLocked: match.players.some((p) => p.isMe && p.pick === 'locked'),
   })), [match, stats, loader, content]);
+
+  const [opened, setOpened] = useState<Player | null>(null);
+  const close = useCallback(() => setOpened(null), []);
+  const [careers] = useState(() => new Map<string, CareerCache>());
+  // The match may end while reading, but a player who hides meanwhile is closed.
+  const now = opened && (match?.players.find((p) => p.puuid === opened.puuid) ?? opened);
+  const shown = now && canOpen(now) ? opened : null;
+  useEffect(() => { if (opened && !shown) setOpened(null); }, [opened, shown]);
 
   // Agent select and its match can share an ID, and both deserve the buzz.
   const moment = match ? `${match.phase} ${match.id}` : null;
@@ -108,9 +120,10 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
         <AgentSelect
           match={match} starting={phase === 'starting'} stats={stats} parties={parties} content={content}
           insights={scout ? <TeamInsights scout={scout} content={content} mapId={match.mapId} /> : null}
+          onOpen={setOpened}
         />
       ) : match ? (
-        <Team match={match} stats={stats} parties={parties} content={content} />
+        <Team match={match} stats={stats} parties={parties} content={content} onOpen={setOpened} />
       ) : (
         <View style={s.center}>
           <Radar />
@@ -121,8 +134,29 @@ export function Live({ api, loader, me, content, onExpired, onMatch, connected =
           </Text>
         </View>
       )}
+      <PlayerSheet player={shown} onClose={close}>
+        {(p) => (
+          <Career
+            api={api} loader={loader} me={p.puuid} known={careerOf(careers, p.puuid)} content={content} active={shown !== null}
+            onExpired={onExpired} name={p.name ?? ''} theirs={!p.isMe} exitLabel="Done" onExit={close}
+          />
+        )}
+      </PlayerSheet>
     </View>
   );
+}
+
+/** A full match; each career keeps its twenty matches in memory. */
+const MAX_CAREERS = 10;
+
+/** So that opening the same player again shows at once what was loaded. */
+function careerOf(careers: Map<string, CareerCache>, puuid: string): CareerCache {
+  const known = careers.get(puuid);
+  if (known) return known;
+  const created = new CareerCache(puuid);
+  careers.set(puuid, created);
+  if (careers.size > MAX_CAREERS) careers.delete(careers.keys().next().value!);
+  return created;
 }
 
 const s = StyleSheet.create({

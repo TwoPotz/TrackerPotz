@@ -32,6 +32,9 @@ export const shownRr = (p: Player, stats: StatsState[string]): number | null => 
   return stats.rr ?? null;
 };
 
+/** Only players who show their name: the career of a hidden one could tell who they are. */
+export const canOpen = (p: Player) => !p.hidden && Boolean(p.name);
+
 /** Each poll brings new player objects, so they are compared by what the row shows. */
 export const samePlayer = (a: Player, b: Player) =>
   a.puuid === b.puuid && a.name === b.name && a.agentId === b.agentId

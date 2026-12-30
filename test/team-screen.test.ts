@@ -3,7 +3,7 @@ import type { LiveMatch, Player } from '../src/riot/live';
 import { PartyTracker } from '../src/riot/parties';
 import type { Stats } from '../src/riot/stats';
 import { streakOf } from '../src/riot/streak';
-import { rowLabel, samePlayer, shownRr, shownStreak, teamAverage } from '../src/ui/teamStats';
+import { canOpen, rowLabel, samePlayer, shownRr, shownStreak, teamAverage } from '../src/ui/teamStats';
 
 const p = (puuid: string, over: Partial<Player> = {}): Player =>
   ({ puuid, enemy: false, hidden: false, isMe: false, agentId: 'jett', name: `${puuid}#1`, ...over });
@@ -109,6 +109,11 @@ describe('team screen', () => {
     expect(shownRr(p('a'), st({ tier: 24, rr: 54 }))).toBe(54);
     expect(shownRr(p('a'), st())).toBeNull();
     expect(rowLabel(p('Ana', { level: 87 }), st({ rr: 0 }), 'Jett', 'Gold 2')).toMatch(/^Ana, level 87, Jett, Gold 2 0 RR,/);
+  });
+  it('opens the career only of players who show their name', () => {
+    expect(canOpen(p('a', { name: 'Ana#1' }))).toBe(true);
+    expect(canOpen(p('a', { name: 'Ana#1', hidden: true }))).toBe(false);
+    expect(canOpen(p('a', { name: null }))).toBe(false);
   });
   it('describes each row in one sentence, without a hidden name', () => {
     expect(rowLabel(p('Ana', { isMe: true }), st({ streak: 4 }), 'Jett', 'Platinum 2', 1))
