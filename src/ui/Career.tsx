@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RiotApi } from '../riot/api';
-import { breakdown, fetchCareer, type Breakdown, type Career as CareerData, type CareerMatch, type CareerQueue, type Rank } from '../riot/career';
+import {
+  breakdown, CareerCache, fetchCareer, toSession, type Breakdown, type Career as CareerData, type CareerMatch, type CareerQueue,
+  type MatchSource, type Rank,
+} from '../riot/career';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
-import type { StatsLoader } from '../riot/stats';
-import { AcsChart } from './AcsChart';
+import { AcsChart, RrChart } from './AcsChart';
 import { MatchSheet } from './MatchSheet';
 import { ExitIcon } from './icons';
 import { Skeleton } from './motion';
@@ -13,38 +15,43 @@ import { ago, fmt, QUEUES, signed } from './format';
 import { C, F } from './theme';
 
 type Props = {
-  api: RiotApi; loader: StatsLoader; me: string; content: Content; active: boolean; onExpired: () => void;
+  api: RiotApi; loader: MatchSource; me: string; content: Content; active: boolean; onExpired: () => void;
+  /** When a live match ends, Career looks for it. */
+  inMatch?: boolean;
 } & HeaderProps;
 type HeaderProps = { name: string; exitLabel: string; /** Absent on Windows, where the Riot Client decides the account. */ onExit?: () => void };
 
-/** Refreshes when the tab opens or the mode changes; matches already seen come from the cache. */
-export function Career({ api, loader, me, content, active, onExpired, ...header }: Props) {
+/** If the match that just ended hasn't reached the history yet, it's looked for once more. */
+const RECHECK_MS = 60_000;
+
+/** Loads when the tab opens or the mode changes, but only if something may have changed since. */
+export function Career({ api, loader, me, content, active, onExpired, inMatch = false, ...header }: Props) {
   const [queue, setQueue] = useState<CareerQueue>('competitive');
-  const [byQueue, setByQueue] = useState<Partial<Record<CareerQueue, CareerData>>>({});
+  // Survives a new session of the same account.
+  const cache = useMemo(() => new CareerCache(me), [me]);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Each load cancels the previous one, so one mode can't overwrite another's data.
+  // Each load cancels the previous one.
   const run = useRef(0);
   const { preAscendantSeasons } = content;
+  const seasons = useRef(preAscendantSeasons);
+  seasons.current = preAscendantSeasons;
 
   const load = useCallback(async () => {
     const id = ++run.current;
     const current = () => run.current === id;
-    setLoading(true);
     setError(null);
+    if (cache.isFresh(queue)) return setLoading(false);
+    setLoading(true);
+    let shown = cache.view(queue, seasons.current);
     try {
-      let latest: CareerData | null = null;
-      await fetchCareer(api, loader, me, queue, preAscendantSeasons, (next) => {
+      await fetchCareer(api, loader, me, queue, seasons.current, (next) => {
         if (!current()) return false;
-        latest = next;
-        // On refresh, the visible list doesn't shrink while it fills in again.
-        setByQueue((all) => {
-          const prev = all[queue];
-          return prev && next.matches.length < prev.matches.length ? all : { ...all, [queue]: next };
-        });
+        if (next !== shown) redraw();
+        shown = next;
         return true;
-      });
-      if (current() && latest) setByQueue((all) => ({ ...all, [queue]: latest! }));
+      }, cache);
     } catch (e) {
       if (!current()) return;
       if (e instanceof HttpError && e.expired) return onExpired();
@@ -52,17 +59,39 @@ export function Career({ api, loader, me, content, active, onExpired, ...header 
     } finally {
       if (current()) setLoading(false);
     }
-  }, [api, loader, me, queue, preAscendantSeasons, onExpired]);
+  }, [api, loader, me, queue, cache, onExpired]);
+
+  const refresh = useCallback(() => {
+    cache.invalidate(true);
+    load();
+  }, [cache, load]);
 
   useEffect(() => {
     if (active) load();
     return () => { run.current++; };
   }, [active, load]);
 
+  // Always the latest, so changing tab or mode doesn't restart the wait below.
+  const reload = useRef(() => {});
+  reload.current = () => {
+    cache.invalidate();
+    if (active) load();
+  };
+  const wasInMatch = useRef(false);
+  useEffect(() => {
+    const ended = wasInMatch.current && !inMatch;
+    wasInMatch.current = inMatch;
+    if (!ended) return;
+    const newest = cache.newest();
+    reload.current();
+    const timer = setTimeout(() => { if (cache.newest() === newest) reload.current(); }, RECHECK_MS);
+    return () => clearTimeout(timer);
+  }, [inMatch, cache]);
+
   return (
     <CareerView
-      career={byQueue[queue] ?? null} content={content} queue={queue} onQueue={setQueue}
-      loading={loading} error={error} onRefresh={load} {...header}
+      career={cache.view(queue, preAscendantSeasons)} content={content} queue={queue} onQueue={setQueue}
+      loading={loading} error={error} onRefresh={refresh} {...header}
     />
   );
 }
@@ -107,7 +136,7 @@ export function CareerView({
         ))}
       </ScrollView>
       {error ? <Text style={s.error}>{error}. Pull down to retry.</Text> : null}
-      {career ? <Body career={career} content={content} loading={loading} /> : null}
+      {career ? <Body career={career} content={content} complete={!loading && !error} /> : null}
       {loading && career?.matches.length ? <ActivityIndicator color={C.accent} style={s.spinner} /> : null}
       {loading && !career?.matches.length ? <Placeholder card={!career} /> : null}
     </ScrollView>
@@ -124,16 +153,22 @@ function Placeholder({ card }: { card: boolean }) {
   );
 }
 
-function Body({ career, content, loading }: { career: CareerData; content: Content; loading: boolean }) {
+const tone = (n: number) => (n > 0 ? C.good : n < 0 ? C.bad : C.text);
+
+const Body = memo(function Body({ career, content, complete }: { career: CareerData; content: Content; complete: boolean }) {
   const { rank, totals: t, insights: i, matches } = career;
   const [open, setOpen] = useState<CareerMatch | null>(null);
-  const played = matches.filter((m) => m.result);
-  const form = played.flatMap((m) =>
-    m.acs === null ? [] : [{ label: content.maps[m.mapId]?.name ?? 'Game', acs: m.acs }]).reverse();
-  const tone = (n: number) => (n > 0 ? C.good : n < 0 ? C.bad : C.text);
+  const close = useCallback(() => setOpen(null), []);
+  const { played, session, agents, maps } = useMemo(() => ({
+    played: matches.filter((m) => m.result), session: toSession(matches),
+    agents: breakdown(matches, 'agentId'), maps: breakdown(matches, 'mapId'),
+  }), [matches]);
+  const form = useMemo(() => played.flatMap((m) =>
+    m.acs === null ? [] : [{ label: content.maps[m.mapId]?.name ?? 'Game', acs: m.acs }]).reverse(), [played, content.maps]);
   return (
     <>
       <RankCard rank={rank} content={content} />
+      {rank.history && rank.history.length > 1 ? <RrChart points={rank.history} tiers={content.tiers} /> : null}
       {played.length ? (
         <>
           <View style={s.tiles}>
@@ -142,6 +177,15 @@ function Body({ career, content, loading }: { career: CareerData; content: Conte
             <Tile label="HS%" value={fmt(t.hs, 1, '%')} sub={games(played.length)} />
           </View>
           <Heading>INSIGHTS</Heading>
+          {session ? (
+            <View style={s.tiles}>
+              <Tile
+                label="LAST SESSION" value={`${session.wins} W – ${session.losses} L`} color={tone(session.wins - session.losses)}
+                sub={[games(session.games), session.rr === null ? '' : `${signed(session.rr, 0)} RR`, `${fmt(session.kd, 2)} K/D`]
+                  .filter(Boolean).join(' · ')}
+              />
+            </View>
+          ) : null}
           <View style={s.tiles}>
             <Tile
               label="STREAK" sub={i.streak ? 'in a row' : 'Last game was a draw'}
@@ -166,25 +210,25 @@ function Body({ career, content, loading }: { career: CareerData; content: Conte
           </View>
           {form.length > 1 ? <AcsChart points={form} /> : null}
           <Heading>TOP AGENTS</Heading>
-          <Ranking items={breakdown(matches, 'agentId')} look={(id) => ({ name: content.agents[id]?.name, image: content.agents[id]?.icon })} />
+          <Ranking items={agents} of="agents" content={content} />
           <Heading>TOP MAPS</Heading>
-          <Ranking items={breakdown(matches, 'mapId')} look={(id) => content.maps[id]} />
+          <Ranking items={maps} of="maps" content={content} />
         </>
       ) : null}
       {matches.length ? <Heading>RECENT MATCHES</Heading> : null}
-      {matches.map((m) => <Row key={m.id} m={m} content={content} onPress={() => setOpen(m)} />)}
-      {!loading && !matches.length ? <Text style={s.note}>No recent matches in this mode</Text> : null}
+      {matches.map((m) => <Row key={m.id} m={m} when={ago(m.startedAt)} content={content} onOpen={setOpen} />)}
+      {complete && !matches.length ? <Text style={s.note}>No recent matches in this mode</Text> : null}
       {matches.length > played.length ? <Text style={s.note}>Deathmatch isn’t counted in the stats above</Text> : null}
-      <MatchSheet match={open} content={content} onClose={() => setOpen(null)} />
+      <MatchSheet match={open} content={content} onClose={close} />
     </>
   );
-}
+});
 
 const games = (n: number, kind = '') => `${n} ${kind}${n === 1 ? 'game' : 'games'}`;
 const plural = ({ result, count }: { result: 'win' | 'loss'; count: number }) =>
   result === 'win' ? (count === 1 ? 'win' : 'wins') : count === 1 ? 'loss' : 'losses';
 
-function RankCard({ rank, content }: { rank: Rank; content: Content }) {
+const RankCard = memo(function RankCard({ rank, content }: { rank: Rank; content: Content }) {
   const tier = content.tiers[rank.tier ?? 0];
   const peak = rank.peak ? content.tiers[rank.peak]?.name : null;
   const rr = rank.tier ? rank.rr : null;
@@ -207,11 +251,11 @@ function RankCard({ rank, content }: { rank: Rank; content: Content }) {
       </View>
     </View>
   );
-}
+});
 
 type TileProps = { label: string; value: string; sub: string; color?: string; image?: string };
 
-function Tile({ label, value, sub, color = C.text, image }: TileProps) {
+const Tile = memo(function Tile({ label, value, sub, color = C.text, image }: TileProps) {
   return (
     <View style={s.tile} accessible accessibilityLabel={`${label}: ${value}, ${sub}`}>
       {image ? <><Image source={{ uri: image }} style={s.tileImage} resizeMode="cover" /><View style={s.shade} /></> : null}
@@ -220,19 +264,18 @@ function Tile({ label, value, sub, color = C.text, image }: TileProps) {
       <Text style={s.sub} numberOfLines={1} adjustsFontSizeToFit>{sub}</Text>
     </View>
   );
-}
+});
 
 function Heading({ children }: { children: string }) {
   return <View style={s.heading}><View style={s.tick} /><Text style={s.headingText}>{children}</Text></View>;
 }
 
-type Look = (id: string) => { name?: string; image?: string } | undefined;
-
-function Ranking({ items, look }: { items: Breakdown[]; look: Look }) {
+const Ranking = memo(function Ranking({ items, of, content }: { items: Breakdown[]; of: 'agents' | 'maps'; content: Content }) {
   return (
     <View style={s.ranking}>
       {items.map((x) => {
-        const { name = 'Unknown', image } = look(x.id) ?? {};
+        const name = content[of][x.id]?.name ?? 'Unknown';
+        const image = of === 'agents' ? content.agents[x.id]?.icon : content.maps[x.id]?.image;
         return (
           <View
             key={x.id} style={s.rankingRow} accessible
@@ -253,23 +296,23 @@ function Ranking({ items, look }: { items: Breakdown[]; look: Look }) {
       <Text style={s.sub}>Bars show win rate</Text>
     </View>
   );
-}
+});
 
 const RESULTS = { win: 'Win', loss: 'Loss', draw: 'Draw' };
 
-function Row({ m, content, onPress }: { m: CareerMatch; content: Content; onPress: () => void }) {
+const Row = memo(function Row({ m, when, content, onOpen }: { m: CareerMatch; when: string; content: Content; onOpen: (m: CareerMatch) => void }) {
   const icon = content.agents[m.agentId]?.icon;
   const color = m.result === 'win' ? C.good : m.result === 'loss' ? C.bad : C.dim;
   return (
     <Pressable
-      onPress={onPress} style={({ pressed }) => [s.row, pressed && s.pressed]}
+      onPress={() => onOpen(m)} style={({ pressed }) => [s.row, pressed && s.pressed]}
       accessibilityRole="button" accessibilityHint="Shows the scoreboard"
     >
       <View style={[s.edge, { backgroundColor: color }]} />
       {icon ? <Image source={{ uri: icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.fill}>
         <Text style={s.map} numberOfLines={1}>{content.maps[m.mapId]?.name ?? 'Unknown map'}</Text>
-        <Text style={s.sub} numberOfLines={1}>{[QUEUES[m.queue] ?? m.queue, ago(m.startedAt)].filter(Boolean).join(' · ')}</Text>
+        <Text style={s.sub} numberOfLines={1}>{[QUEUES[m.queue] ?? m.queue, when].filter(Boolean).join(' · ')}</Text>
       </View>
       <View style={s.right}>
         <Text style={s.kda}>{m.kills}/{m.deaths}/{m.assists}</Text>
@@ -282,7 +325,7 @@ function Row({ m, content, onPress }: { m: CareerMatch; content: Content; onPres
       <Text style={s.chevron}>›</Text>
     </Pressable>
   );
-}
+});
 
 const card = { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line };
 const s = StyleSheet.create({
