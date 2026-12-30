@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSession, needsLogin, parseRedirect, shardFor } from '../src/riot/auth';
 import { riotApi, type RiotApi } from '../src/riot/api';
-import { sameAccount } from '../src/riot/desktop';
 import { http, HttpError } from '../src/riot/http';
 import { breakdown, fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
@@ -23,7 +22,7 @@ const stub = (over: Record<string, unknown>) => ({
 describe('auth', () => {
   it('extracts tokens only from the playvalorant.com redirect', () => {
     const f = '#access_token=a%2Eb&scope=openid&id_token=c&expires_in=3600';
-    expect(parseRedirect(`https://playvalorant.com/opt_in${f}`)).toEqual({ accessToken: 'a.b', idToken: 'c' });
+    expect(parseRedirect(`https://playvalorant.com/opt_in${f}`)).toMatchObject({ accessToken: 'a.b', idToken: 'c' });
     expect(parseRedirect(`https://playvalorant.com/es-es/opt_in/${f}`)).not.toBeNull();
     expect(parseRedirect(`https://playvalorant.com.evil.io/opt_in${f}`)).toBeNull();
     expect(parseRedirect(`http://playvalorant.com/opt_in${f}`)).toBeNull();
@@ -137,9 +136,9 @@ describe('stats', () => {
   });
   it('fetches shared matches once and retries after a failure', async () => {
     const matchDetails = vi.fn(async () => match(true));
-    const mmr = vi.fn(async () => ({ LatestCompetitiveUpdate: { TierAfterUpdate: 16 } }));
-    mmr.mockRejectedValueOnce(new HttpError(429, '', 'h'));
-    const loader = new StatsLoader({ mmr, matchDetails, history: async () => ({ History: [{ MatchID: 'm' }] }) } as unknown as RiotApi);
+    const competitiveUpdates = vi.fn(async () => ({ Matches: [{ MatchID: 'm', TierAfterUpdate: 16 }] }));
+    competitiveUpdates.mockRejectedValueOnce(new HttpError(429, '', 'h'));
+    const loader = new StatsLoader({ competitiveUpdates, matchDetails } as unknown as RiotApi);
     await expect(loader.load('a')).rejects.toMatchObject({ status: 429 });
     const [a, b] = await Promise.all([loader.load('a'), loader.load('b')]);
     expect(a).toMatchObject({ tier: 16, kd: 2 });
@@ -252,15 +251,5 @@ describe('scoreboard', () => {
     expect(s.groups).toHaveLength(1);
     expect(s.groups[0].rows).toHaveLength(3);
     expect(s.rounds).toEqual([]);
-  });
-});
-
-describe('Windows', () => {
-  it('resets the view only if the account or region changes', () => {
-    const a = { accessToken: '1', entitlement: 'e', puuid: 'p', region: 'na', shard: 'na', clientVersion: 'v' };
-    expect(sameAccount(a, { ...a, accessToken: '2' })).toBe(true);
-    expect(sameAccount(a, { ...a, puuid: 'q' })).toBe(false);
-    expect(sameAccount(a, null)).toBe(false);
-    expect(sameAccount(null, null)).toBe(true);
   });
 });

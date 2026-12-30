@@ -1,12 +1,18 @@
 import type { RiotApi } from './api';
-import { toScoreboard, type Scoreboard } from './scoreboard';
-import { computeStats, rethrowUnless404, type StatsLoader } from './stats';
+import { isDeathmatch, RESPAWN_QUEUES, toScoreboard, type Scoreboard } from './scoreboard';
+import { rethrowUnless404 } from './stats';
 
 /** A single page of Riot's match history. */
 export const CAREER_MATCHES = 20;
+/** Within this time nothing is asked again, unless a live match ends or the user refreshes. */
+export const FRESH_MS = 3 * 60_000;
 const MIN_MAP_GAMES = 2;
 const MIN_TREND_GAMES = 4;
 const WEEK_MS = 7 * 86_400_000;
+/** Between match starts; longer than any match, so a pause this long is a new session. */
+const SESSION_GAP_MS = 2 * 3_600_000;
+/** From Immortal on, RR keeps growing across tiers instead of restarting at each one. */
+const IMMORTAL = 24;
 
 export type CareerQueue = 'competitive' | 'unrated' | 'swiftplay' | 'all';
 
@@ -23,13 +29,22 @@ export type CareerMatch = {
   deaths: number;
   assists: number;
   hs: number | null;
-  /** Average combat score per round. */
+  /** Hits behind `hs`, so several matches average by hit and not by match. */
+  hits?: { head: number; total: number };
+  /** Average combat score per round; null where players respawn. */
   acs: number | null;
   /** RR won or lost; null if the match isn't competitive. */
   rr: number | null;
-  scoreboard: Scoreboard;
+  /** Built the first time it's read, when the match is opened. */
+  readonly scoreboard: Scoreboard;
 };
-export type Rank = { tier: number | null; rr: number | null; peak: number | null; week: { rr: number; games: number } };
+/** `value` puts every rank on one scale, 100 per tier. */
+export type RrPoint = { tier: number; rr: number; value: number };
+export type Rank = {
+  tier: number | null; rr: number | null; peak: number | null; week: { rr: number; games: number };
+  /** After each ranked game, oldest first. */
+  history?: RrPoint[];
+};
 export type Totals = { kills: number; deaths: number; wins: number; losses: number; kd: number | null; hs: number | null; win: number | null };
 export type Insights = {
   streak: { result: 'win' | 'loss'; count: number } | null;
@@ -39,6 +54,9 @@ export type Insights = {
 /** Totals, insights and the chart leave out Deathmatch, which would skew them. */
 export type Career = { rank: Rank; totals: Totals; insights: Insights; matches: CareerMatch[] };
 
+/** StatsLoader, seen from here. */
+export type MatchSource = { match(id: string): Promise<any>; drop?(owner: string): void };
+
 export function toCareerMatch(id: string, d: any, me: string, rr: number | null): CareerMatch | null {
   const p = d?.players?.find((x: any) => x.subject === me);
   if (!p?.stats) return null;
@@ -46,10 +64,12 @@ export function toCareerMatch(id: string, d: any, me: string, rr: number | null)
   const teams: any[] = d.teams ?? [];
   const mine = teams.find((t) => t.teamId === p.teamId);
   const other = teams.find((t) => t.teamId !== p.teamId);
-  const isTeamMode = queue !== 'deathmatch' && mine && other;
+  const isTeamMode = !isDeathmatch(d) && mine && other;
+  const hits = countHits(d, me);
+  let scoreboard: Scoreboard | undefined;
   return {
     id, queue, rr,
-    mapId: d.matchInfo?.mapId ?? '',
+    mapId: String(d.matchInfo?.mapId ?? '').toLowerCase(),
     startedAt: d.matchInfo?.gameStartMillis ?? 0,
     agentId: String(p.characterId ?? '').toLowerCase(),
     result: !isTeamMode ? null : mine.won ? 'win' : other.won ? 'loss' : 'draw',
@@ -57,10 +77,22 @@ export function toCareerMatch(id: string, d: any, me: string, rr: number | null)
     kills: p.stats.kills,
     deaths: p.stats.deaths,
     assists: p.stats.assists,
-    hs: computeStats([d], me).hs,
-    acs: p.stats.roundsPlayed ? p.stats.score / p.stats.roundsPlayed : null,
-    scoreboard: toScoreboard(d, me),
+    hits,
+    hs: hits.total ? (100 * hits.head) / hits.total : null,
+    acs: p.stats.roundsPlayed && !isDeathmatch(d) && !RESPAWN_QUEUES.includes(queue) ? p.stats.score / p.stats.roundsPlayed : null,
+    get scoreboard() { return (scoreboard ??= toScoreboard(d, me)); },
   };
+}
+
+function countHits(d: any, me: string) {
+  let head = 0, total = 0;
+  for (const round of d.roundResults ?? []) {
+    for (const hit of round.playerStats?.find((x: any) => x.subject === me)?.damage ?? []) {
+      head += hit.headshots;
+      total += hit.headshots + hit.bodyshots + hit.legshots;
+    }
+  }
+  return { head, total };
 }
 
 /** Peak rank. Before Ascendant (episode 5), Immortal started three tiers lower. */
@@ -79,12 +111,37 @@ export function peakTier(mmr: any, preAscendantSeasons: string[]): number | null
 export function toRank(updates: any, mmr: any, preAscendantSeasons: string[], now: number): Rank {
   const all: any[] = updates?.Matches ?? [];
   const week = all.filter((m) => now - m.MatchStartTime < WEEK_MS);
-  const tier = all[0]?.TierAfterUpdate ?? null;
   return {
-    tier,
+    tier: all[0]?.TierAfterUpdate ?? null,
     rr: all[0]?.RankedRatingAfterUpdate ?? null,
-    peak: Math.max(peakTier(mmr, preAscendantSeasons) ?? 0, tier ?? 0) || null,
+    // The updates count too: `mmr` is asked only once, and the rank may have gone up since.
+    peak: Math.max(peakTier(mmr, preAscendantSeasons) ?? 0, ...all.map((m) => m.TierAfterUpdate ?? 0)) || null,
     week: { rr: week.reduce((sum, m) => sum + m.RankedRatingEarned, 0), games: week.length },
+    // Below Iron 1 (tier 3) there's no rank yet.
+    history: all.filter((m) => m.TierAfterUpdate >= 3).reverse().map((m) => ({
+      tier: m.TierAfterUpdate, rr: m.RankedRatingAfterUpdate,
+      value: Math.min(m.TierAfterUpdate, IMMORTAL) * 100 + m.RankedRatingAfterUpdate,
+    })),
+  };
+}
+
+export function toTotals(matches: CareerMatch[]): Totals {
+  let games = 0, kills = 0, deaths = 0, wins = 0, losses = 0, head = 0, shots = 0;
+  for (const m of matches) {
+    if (!m.result) continue;
+    games++;
+    kills += m.kills;
+    deaths += m.deaths;
+    if (m.result === 'win') wins++;
+    if (m.result === 'loss') losses++;
+    head += m.hits?.head ?? 0;
+    shots += m.hits?.total ?? 0;
+  }
+  return {
+    kills, deaths, wins, losses,
+    kd: games ? kills / Math.max(deaths, 1) : null,
+    hs: shots ? (100 * head) / shots : null,
+    win: games ? (100 * wins) / games : null,
   };
 }
 
@@ -141,42 +198,142 @@ export function breakdown(matches: CareerMatch[], by: 'agentId' | 'mapId', limit
     .slice(0, limit);
 }
 
-/** Calls onUpdate after each match so the view fills in gradually; stops if it returns false. */
-export async function fetchCareer(
-  api: RiotApi, loader: StatsLoader, me: string, queue: CareerQueue,
-  preAscendantSeasons: string[], onUpdate: (c: Career) => boolean,
-): Promise<void> {
-  const updates = await api.competitiveUpdates(me, CAREER_MATCHES).catch(rethrowUnless404);
-  const mmr = await api.mmr(me).catch(rethrowUnless404);
-  const history = await api.history(me, CAREER_MATCHES, queue === 'all' ? undefined : queue).catch(rethrowUnless404);
-  const rank = toRank(updates, mmr, preAscendantSeasons, Date.now());
-  const rrById = new Map<string, number>((updates?.Matches ?? []).map((m: any) => [m.MatchID, m.RankedRatingEarned]));
-  const matches: CareerMatch[] = [];
-  const counted: any[] = [];
+export type Session = { games: number; wins: number; losses: number; kd: number; /** null without ranked games. */ rr: number | null };
 
-  const publish = () => {
-    const played = matches.filter((m) => m.result);
-    const sum = (f: (m: CareerMatch) => number) => played.reduce((n, m) => n + f(m), 0);
-    const { kd, hs, win } = computeStats(counted, me);
-    return onUpdate({
-      rank,
-      totals: {
-        kd, hs, win,
-        kills: sum((m) => m.kills), deaths: sum((m) => m.deaths),
-        wins: sum((m) => Number(m.result === 'win')), losses: sum((m) => Number(m.result === 'loss')),
-      },
-      insights: toInsights(matches),
-      matches: [...matches],
-    });
-  };
+/** The latest matches played without a long pause; null if there's only one, which its own row already tells. */
+export function toSession(matches: CareerMatch[]): Session | null {
+  const played = matches.filter((m) => m.result);
+  const end = played.findIndex((m, i) => i > 0 && played[i - 1].startedAt - m.startedAt > SESSION_GAP_MS);
+  const session = end < 0 ? played : played.slice(0, end);
+  if (session.length < 2) return null;
+  const { wins, losses, kd } = toTotals(session);
+  const rr = session.flatMap((m) => (m.rr === null ? [] : [m.rr]));
+  return { games: session.length, wins, losses, kd: kd ?? 0, rr: rr.length ? rr.reduce((a, b) => a + b, 0) : null };
+}
 
-  if (!publish()) return;
-  for (const { MatchID } of history?.History ?? []) {
-    const detail = await loader.match(MatchID).catch(rethrowUnless404);
-    const match = toCareerMatch(MatchID, detail, me, rrById.get(MatchID) ?? null);
-    if (!match) continue;
-    matches.push(match);
-    if (match.result) counted.push(detail);
-    if (!publish()) return;
+/**
+ * What Career already knows about one player. Every mode shares it, so changing mode shows at once the matches
+ * another mode loaded, and each match is processed only once.
+ */
+export class CareerCache {
+  private jobs = new Map<string, { at: number; job: Promise<any> }>();
+  private values = new Map<string, any>();
+  private known = new Map<string, { detail: any; match: CareerMatch }>();
+  private views = new Map<CareerQueue, Career>();
+  private rank: { from: unknown[]; rank: Rank } | null = null;
+  /** Modes loaded to the end. */
+  private done = new Set<CareerQueue>();
+
+  constructor(readonly me: string) {}
+
+  /** Asks again only what is older than maxAge; two callers share the same request. */
+  request(key: string, maxAge: number, fetch: () => Promise<any>): Promise<any> {
+    const last = this.jobs.get(key);
+    if (last && Date.now() - last.at < maxAge) return last.job;
+    const entry = { at: Date.now(), job: fetch().catch(rethrowUnless404) };
+    this.jobs.set(key, entry);
+    entry.job.then(
+      (value) => this.values.set(key, value),
+      () => { if (this.jobs.get(key) === entry) this.jobs.delete(key); },
+    );
+    return entry.job;
   }
+
+  /** New matches may exist. What is known stays visible until the next load. */
+  invalidate(everything = false) {
+    for (const key of this.jobs.keys()) if (everything || key !== 'mmr') this.jobs.delete(key);
+    this.done.clear();
+  }
+
+  /** True if loading this mode would neither ask nor change anything. */
+  isFresh(queue: CareerQueue): boolean {
+    return this.done.has(queue) && ['updates', queue].every((key) => {
+      const last = this.jobs.get(key);
+      return last !== undefined && Date.now() - last.at < FRESH_MS;
+    });
+  }
+
+  finish(queue: CareerQueue) { this.done.add(queue); }
+  has(id: string) { return this.known.has(id); }
+
+  /** Start of the newest match known; tells whether the one just played has arrived. */
+  newest(): number {
+    return Math.max(0, ...[...this.known.values()].map((x) => x.match.startedAt));
+  }
+
+  add(id: string, detail: any) {
+    const match = toCareerMatch(id, detail, this.me, this.rrById().get(id) ?? null);
+    if (match) this.known.set(id, { detail, match });
+  }
+
+  /** Riot may publish a match before its RR. */
+  updateRr() {
+    const rr = this.rrById();
+    for (const [id, { detail, match }] of this.known) {
+      if (rr.has(id) && rr.get(id) !== match.rr) this.add(id, detail);
+    }
+  }
+
+  private rrById() {
+    return new Map<string, number>((this.values.get('updates')?.Matches ?? []).map((m: any) => [m.MatchID, m.RankedRatingEarned]));
+  }
+
+  /** Everything known about a mode, or null if there's nothing yet. Without changes it returns the same object. */
+  view(queue: CareerQueue, preAscendantSeasons: string[]): Career | null {
+    if (!this.values.has('updates')) return null;
+    const from = [this.values.get('updates'), this.values.get('mmr'), preAscendantSeasons];
+    if (!this.rank || from.some((x, i) => x !== this.rank!.from[i])) {
+      const rank = toRank(from[0], from[1], preAscendantSeasons, Date.now());
+      // Until mmr arrives, the peak isn't known.
+      this.rank = { from, rank: this.values.has('mmr') ? rank : { ...rank, peak: null } };
+    }
+    const { rank } = this.rank;
+    const matches = this.values.has(queue)
+      ? historyIds(this.values.get(queue)).flatMap((id) => this.known.get(id)?.match ?? [])
+      : [...this.known.values()].map((x) => x.match).filter((m) => queue === 'all' || m.queue === queue)
+        .sort((a, b) => b.startedAt - a.startedAt).slice(0, CAREER_MATCHES);
+    const last = this.views.get(queue);
+    if (last && last.rank === rank && last.matches.length === matches.length && matches.every((m, i) => m === last.matches[i])) return last;
+    const view = { rank, totals: toTotals(matches), insights: toInsights(matches), matches };
+    this.views.set(queue, view);
+    return view;
+  }
+}
+
+const historyIds = (history: any): string[] => (history?.History ?? []).map((x: any) => x.MatchID);
+
+/**
+ * Rank first, then the matches already known, then the missing ones, newest first.
+ * Calls onUpdate after each step; stops if it returns false.
+ */
+export async function fetchCareer(
+  api: RiotApi, loader: MatchSource, me: string, queue: CareerQueue,
+  preAscendantSeasons: string[], onUpdate: (c: Career) => boolean, cache = new CareerCache(me),
+): Promise<void> {
+  const publish = () => onUpdate(cache.view(queue, preAscendantSeasons)!);
+
+  await cache.request('updates', FRESH_MS, async () => {
+    const first = await api.competitiveUpdates(me, CAREER_MATCHES);
+    const list: any[] = first?.Matches ?? [];
+    // Riot gives 20 per page, and some people play more ranked games than that in a week.
+    if (list.length < CAREER_MATCHES || Date.now() - list.at(-1).MatchStartTime >= WEEK_MS) return first;
+    const second = await api.competitiveUpdates(me, CAREER_MATCHES, CAREER_MATCHES).catch(rethrowUnless404);
+    return { ...first, Matches: [...list, ...(second?.Matches ?? [])] };
+  });
+  cache.updateRr();
+  if (!publish()) return;
+  const history = await cache.request(queue, FRESH_MS, () => api.history(me, CAREER_MATCHES, queue === 'all' ? undefined : queue));
+  if (!publish()) return;
+  // Only for the peak, which `updates` keeps current afterwards.
+  await cache.request('mmr', Infinity, () => api.mmr(me));
+  if (!publish()) return;
+
+  // The loader decides how many go at once and gives way to the live match.
+  let wanted = true;
+  await Promise.all(historyIds(history).filter((id) => !cache.has(id)).map(async (id) => {
+    cache.add(id, await loader.match(id).catch(rethrowUnless404));
+    if (wanted && cache.has(id)) wanted = publish();
+  }));
+  if (!wanted) return;
+  cache.finish(queue);
 }

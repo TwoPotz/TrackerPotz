@@ -1,37 +1,43 @@
+import { memo } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
 import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
 import type { Parties } from '../riot/parties';
-import { RECENT_MATCHES, type Stats } from '../riot/stats';
+import { RECENT_MATCHES } from '../riot/stats';
 import { fmt, QUEUES } from './format';
 import { Skeleton } from './motion';
 import { PartyBadge } from './PartyBadge';
+import { rowLabel, samePlayer, shownStreak, teamAverage, type StatsState } from './teamStats';
 import { C, F } from './theme';
 
-export type StatsState = Record<string, Stats | 'error' | undefined>;
+export type { StatsState } from './teamStats';
 
 /** Ten rows fit without scrolling; only Deathmatch, with more players, needs it. */
 const MAX_FIT = 10;
 
 type Props = { match: LiveMatch; stats: StatsState; parties: Parties; content: Content };
 
-export function Team({ match, stats, parties, content }: Props) {
+/** Stats arrive one player at a time: only that player's row, and the header if an average moved, render again. */
+export const Team = memo(function Team({ match, stats, parties, content }: Props) {
   const side = (enemy: boolean) => {
     const players = match.players.filter((p) => p.enemy === enemy);
     if (!players.length) return null;
     return (
       <>
-        <View style={s.sideHead}>
-          <T style={[s.side, enemy && s.enemy]}>{enemy ? 'ENEMY TEAM' : 'YOUR TEAM'}</T>
-          {['K/D', 'HS', 'WIN'].map((l) => <T key={l} style={s.label}>{l}</T>)}
-        </View>
+        <SideHead enemy={enemy} />
         {players.map((p) => <Row key={p.puuid} p={p} stats={stats[p.puuid]} party={parties[p.puuid]} content={content} />)}
       </>
     );
   };
+  const ours = teamAverage(match.players, stats, false);
+  const theirs = teamAverage(match.players, stats, true);
   const body = (
     <>
-      <MatchHeader match={match} stats={stats} content={content} />
+      <MatchHeader
+        mapId={match.mapId} phase={match.phase} queue={match.queue} content={content}
+        ourKd={ours.kd === null ? null : fmt(ours.kd, 2)} ourTier={ours.tier}
+        theirKd={theirs.kd === null ? null : fmt(theirs.kd, 2)} theirTier={theirs.tier}
+      />
       {side(false)}
       {side(true)}
       <T style={s.note} numberOfLines={1}>
@@ -43,42 +49,65 @@ export function Team({ match, stats, parties, content }: Props) {
   return match.players.length <= MAX_FIT
     ? <View style={[s.list, s.fit]}>{body}</View>
     : <ScrollView contentContainerStyle={s.list}>{body}</ScrollView>;
-}
+});
 
-function MatchHeader({ match, stats, content }: { match: LiveMatch; stats: StatsState; content: Content }) {
-  const map = content.maps[match.mapId];
-  const average = (enemy: boolean) => {
-    const kds = match.players.flatMap((p) => {
-      const r = stats[p.puuid];
-      return p.enemy === enemy && r && r !== 'error' && r.kd !== null ? [r.kd] : [];
-    });
-    return kds.length ? kds.reduce((a, b) => a + b, 0) / kds.length : null;
+const SideHead = memo(function SideHead({ enemy }: { enemy: boolean }) {
+  return (
+    <View style={s.sideHead}>
+      <T style={[s.side, enemy && s.enemy]} accessibilityRole="header">{enemy ? 'ENEMY TEAM' : 'YOUR TEAM'}</T>
+      {['K/D', 'HS', 'WIN'].map((l) => (
+        // Each row already says what its figures are.
+        <T key={l} style={s.label} accessibilityElementsHidden>{l}</T>
+      ))}
+    </View>
+  );
+});
+
+type HeaderProps = Pick<LiveMatch, 'mapId' | 'phase' | 'queue'> & {
+  content: Content; ourKd: string | null; theirKd: string | null; ourTier: number | null; theirTier: number | null;
+};
+
+/** The averages come already rounded, so a change too small to see doesn't render it again. */
+const MatchHeader = memo(function MatchHeader({ mapId, phase, queue, content, ourKd, theirKd, ourTier, theirTier }: HeaderProps) {
+  const map = content.maps[mapId];
+  const spoken = (team: string, kd: string | null, tier: number | null) => {
+    const facts = [kd && `K/D ${kd}`, tier && content.tiers[tier]?.name].filter(Boolean);
+    return facts.length ? `${team} ${facts.join(', ')}` : null;
   };
-  const ours = average(false);
-  const theirs = average(true);
+  const averages = [spoken('your team', ourKd, ourTier), spoken('enemy team', theirKd, theirTier)].filter(Boolean);
   return (
     <View style={s.header}>
       {map?.image ? <Image source={{ uri: map.image }} style={s.mapImage} resizeMode="cover" /> : null}
       <View style={s.shade} />
-      <View style={s.who}>
+      <View style={s.who} accessible>
         <T style={s.map} numberOfLines={1}>{map?.name ?? 'Valorant'}</T>
         <T style={s.phase} numberOfLines={1}>
-          {[match.phase === 'pregame' ? 'Agent select' : 'In game', QUEUES[match.queue] ?? match.queue].filter(Boolean).join(' · ')}
+          {[phase === 'pregame' ? 'Agent select' : 'In game', QUEUES[queue] ?? queue].filter(Boolean).join(' · ')}
         </T>
       </View>
-      {ours !== null ? (
-        <View accessible accessibilityLabel={`Average K/D: your team ${fmt(ours, 2)}, enemy team ${fmt(theirs, 2)}`}>
-          <T style={s.avgLabel}>AVG K/D</T>
+      {averages.length ? (
+        <View accessible accessibilityLabel={`Averages: ${averages.join('; ')}`}>
+          <T style={s.avgLabel}>AVG RANK · K/D</T>
           <View style={s.versus}>
-            <T style={[s.avg, { color: C.good }]}>{fmt(ours, 2)}</T>
-            {theirs !== null ? (
-              <><T style={s.vs}>vs</T><T style={[s.avg, { color: C.bad }]}>{fmt(theirs, 2)}</T></>
+            <TierIcon tier={ourTier} content={content} />
+            <T style={[s.avg, { color: C.good }]}>{ourKd ?? '—'}</T>
+            {theirKd !== null || theirTier !== null ? (
+              <>
+                <T style={s.vs}>vs</T>
+                <T style={[s.avg, { color: C.bad }]}>{theirKd ?? '—'}</T>
+                <TierIcon tier={theirTier} content={content} />
+              </>
             ) : null}
           </View>
         </View>
       ) : null}
     </View>
   );
+});
+
+function TierIcon({ tier, content }: { tier: number | null; content: Content }) {
+  const icon = tier ? content.tiers[tier]?.icon : null;
+  return icon ? <Image source={{ uri: icon }} style={s.avgTier} resizeMode="contain" /> : null;
 }
 
 /** Caps system text scaling so the ten rows still fit. */
@@ -91,13 +120,17 @@ const kdColor = (kd: number | null) =>
 
 type RowProps = { p: Player; stats: StatsState[string]; party?: number; content: Content };
 
-function Row({ p, stats, party, content }: RowProps) {
+const Row = memo(function Row({ p, stats, party, content }: RowProps) {
   const agent = content.agents[p.agentId];
   const [name, tag] = (p.name ?? '').split('#');
   const loaded = stats && stats !== 'error' ? stats : null;
-  const tier = loaded ? content.tiers[loaded.tier ?? 0] : null;
+  const loading = !loaded || loaded.loading === true;
+  // Until the rank arrives, a missing one doesn't mean unranked.
+  const tier = loaded && !(loading && loaded.tier === null) ? content.tiers[loaded.tier ?? 0] : null;
+  const rank = loaded && !(loading && loaded.tier === null) ? tier?.name ?? 'Unranked' : null;
+  const streak = shownStreak(p, loaded?.streak);
   return (
-    <View style={[s.row, p.isMe && s.mine]}>
+    <View style={[s.row, p.isMe && s.mine]} accessible accessibilityLabel={rowLabel(p, stats, agent?.name ?? 'Picking agent', rank, party)}>
       <View style={[s.edge, { backgroundColor: p.enemy ? C.bad : C.good }]} />
       {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.who}>
@@ -108,30 +141,32 @@ function Row({ p, stats, party, content }: RowProps) {
           </T>
           <PartyBadge party={party} />
         </View>
-        <T style={s.agent} numberOfLines={1}>
-          {[agent?.name ?? 'Picking agent', loaded ? tier?.name ?? 'Unranked' : null].filter(Boolean).join(' · ')}
-        </T>
+        <View style={s.nameLine}>
+          <T style={s.agent} numberOfLines={1}>{[agent?.name ?? 'Picking', rank].filter(Boolean).join(' · ')}</T>
+          {streak ? (
+            <T style={[s.streak, { color: streak.won ? C.good : C.bad }]}>{streak.count}{streak.won ? 'W' : 'L'}</T>
+          ) : null}
+        </View>
       </View>
       {tier?.icon ? <Image source={{ uri: tier.icon }} style={s.tier} resizeMode="contain" /> : <View style={s.tier} />}
-      {loaded ? (
-        <View style={s.stats}>
-          <Stat label="K/D" value={fmt(loaded.kd, 2)} color={kdColor(loaded.kd)} />
-          <Stat label="HS" value={fmt(loaded.hs, 0, '%')} />
-          <Stat label="Win" value={fmt(loaded.win, 0, '%')} />
-        </View>
-      ) : stats === 'error' ? (
+      {stats === 'error' ? (
         <T style={s.retry}>Retrying…</T>
       ) : (
-        <View style={s.stats} accessible accessibilityLabel="Loading stats">
-          {[0, 1, 2].map((i) => <View key={i} style={s.cell}><Skeleton style={s.bone} /></View>)}
+        <View style={s.stats}>
+          <Stat value={loaded?.kd} digits={2} loading={loading} color={kdColor(loaded?.kd ?? null)} />
+          <Stat value={loaded?.hs} suffix="%" loading={loading} />
+          <Stat value={loaded?.win} suffix="%" loading={loading} />
         </View>
       )}
     </View>
   );
-}
+}, (a, b) => a.stats === b.stats && a.party === b.party && a.content === b.content && samePlayer(a.p, b.p));
 
-function Stat({ label, value, color = C.text }: { label: string; value: string; color?: string }) {
-  return <T style={[s.value, { color }]} accessibilityLabel={`${label} ${value}`}>{value}</T>;
+type StatProps = { value?: number | null; digits?: number; suffix?: string; loading: boolean; color?: string };
+
+function Stat({ value = null, digits = 0, suffix, loading, color = C.text }: StatProps) {
+  if (value === null && loading) return <View style={s.cell}><Skeleton style={s.bone} /></View>;
+  return <T style={[s.value, { color: value === null ? C.dim : color }]}>{fmt(value, digits, suffix)}</T>;
 }
 
 const COL = 42;
@@ -143,12 +178,14 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14,
   },
   mapImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-  shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(12,12,12,0.62)' },
+  // Dark enough for the red average to keep a 3:1 contrast on the brightest map.
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(12,12,12,0.75)' },
   map: { color: C.text, fontFamily: F.bold, fontSize: 25, lineHeight: 28 },
   phase: { color: C.text, fontSize: 12, opacity: 0.85 },
   avgLabel: { color: C.text, fontSize: 10, fontWeight: '700', textAlign: 'right', opacity: 0.85 },
   versus: { flexDirection: 'row', alignItems: 'baseline', gap: 6, justifyContent: 'flex-end' },
   avg: { fontFamily: F.bold, fontSize: 22, lineHeight: 26 },
+  avgTier: { width: 22, height: 22, alignSelf: 'center' },
   vs: { color: C.text, fontSize: 12, opacity: 0.85 },
   sideHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8, marginTop: 2 },
   side: { color: C.good, fontFamily: F.bold, fontSize: 15, flex: 1 },
@@ -167,10 +204,11 @@ const s = StyleSheet.create({
   name: { flexShrink: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   tag: { color: C.dim, fontWeight: '400', fontSize: 12 },
   dim: { color: C.dim },
-  agent: { color: C.dim, fontSize: 12 },
+  agent: { flexShrink: 1, color: C.dim, fontSize: 12 },
+  streak: { flexShrink: 0, fontFamily: F.bold, fontSize: 13, lineHeight: 15 },
   tier: { width: 24, height: 24 },
   stats: { flexDirection: 'row' },
-  cell: { width: COL, alignItems: 'center' },
+  cell: { width: COL, alignItems: 'center', justifyContent: 'center' },
   bone: { width: 28, height: 12 },
   value: { fontFamily: F.semi, fontSize: 19, width: COL, textAlign: 'center' },
   retry: { color: C.dim, fontSize: 12, width: COL * 3, textAlign: 'center' },

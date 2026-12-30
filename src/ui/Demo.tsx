@@ -1,23 +1,41 @@
-import { useEffect, useState } from 'react';
-import { loadContent } from '../riot/content';
-import { DEMO_CONTENT, DEMO_MATCH, DEMO_PARTIES, DEMO_STATS, demoCareer, withRealIcons } from '../riot/demo';
+import { useEffect, useMemo, useState } from 'react';
 import type { CareerQueue } from '../riot/career';
+import { loadContent } from '../riot/content';
+import {
+  DEMO_AGENT_SELECT, DEMO_CONTENT, DEMO_MATCH, DEMO_PARTIES, DEMO_STATS, demoCareer, demoLoaded, withRealIcons,
+} from '../riot/demo';
+import { scoutTeam } from '../riot/scouting';
+import { AgentSelect } from './AgentSelect';
 import { CareerView } from './Career';
 import { Tabs } from './Tabs';
 import { Team } from './Team';
+import { TeamInsights } from './TeamInsights';
+
+/** Agent select comes first and becomes the match when its countdown ends, as in a real game. */
+const SELECT_MS = 15_000;
 
 export function Demo({ onExit }: { onExit: () => void }) {
   const [content, setContent] = useState(DEMO_CONTENT);
   const [queue, setQueue] = useState<CareerQueue>('competitive');
+  const [endsAt] = useState(() => Date.now() + SELECT_MS);
+  const [started, setStarted] = useState(false);
   useEffect(() => {
     let alive = true;
-    loadContent().then((real) => alive && setContent(withRealIcons(real))).catch(() => {});
-    return () => { alive = false; };
+    loadContent((real) => { if (alive) setContent(withRealIcons(real)); }).catch(() => {});
+    const timer = setTimeout(() => setStarted(true), SELECT_MS);
+    return () => { alive = false; clearTimeout(timer); };
   }, []);
+  const select = useMemo(() => ({ ...DEMO_AGENT_SELECT, clock: { endsAt, remaining: SELECT_MS, state: '' } }), [endsAt]);
+  const scout = useMemo(() => scoutTeam({ match: select, stats: DEMO_STATS, loaded: demoLoaded(), content }), [select, content]);
   return (
     <Tabs
       inMatch
-      live={<Team match={DEMO_MATCH} stats={DEMO_STATS} parties={DEMO_PARTIES} content={content} />}
+      live={started ? <Team match={DEMO_MATCH} stats={DEMO_STATS} parties={DEMO_PARTIES} content={content} /> : (
+        <AgentSelect
+          match={select} stats={DEMO_STATS} parties={DEMO_PARTIES} content={content}
+          insights={<TeamInsights scout={scout} content={content} mapId={select.mapId} />}
+        />
+      )}
       career={() => <CareerView career={demoCareer(queue)} content={content} queue={queue} onQueue={setQueue} name="You#LAN" exitLabel="Exit demo" onExit={onExit} />}
     />
   );
