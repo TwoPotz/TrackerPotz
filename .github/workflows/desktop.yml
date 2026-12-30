@@ -1,4 +1,4 @@
-name: App de PC
+name: Windows app
 on:
   push:
     branches: [main, claude/gracious-brown-vxigv1]
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop
+  group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,7 +31,7 @@ jobs:
       - run: npm run desktop:build
       - run: cargo test --release
         working-directory: desktop/src-tauri
-      - name: Prueba del .exe
+      - name: Smoke test
         shell: pwsh
         run: |
           Copy-Item desktop/src-tauri/target/release/trackerpotz.exe TrackerPotz.exe
@@ -41,3 +41,28 @@ jobs:
           name: TrackerPotz-portable
           path: TrackerPotz.exe
           if-no-files-found: error
+
+  # Publishes the tested .exe the first time a version reaches main. To release again, raise
+  # "version" in desktop/src-tauri/tauri.conf.json.
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TrackerPotz-portable
+      - name: Publish the version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version desktop/src-tauri/tauri.conf.json)"
+          if [ "$(gh release list --json tagName --jq "any(.[]; .tagName == \"$tag\")")" = true ]; then
+            echo "$tag is already published"; exit 0
+          fi
+          printf 'Portable Windows app. Download `TrackerPotz.exe` and run it, no installer needed.\n\nSHA-256: `%s`\n' \
+            "$(sha256sum TrackerPotz.exe | cut -d' ' -f1)" > notes.md
+          gh release create "$tag" TrackerPotz.exe --target "$GITHUB_SHA" --title "TrackerPotz $tag" --notes-file notes.md

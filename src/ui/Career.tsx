@@ -15,15 +15,15 @@ import { C, F } from './theme';
 type Props = {
   api: RiotApi; loader: StatsLoader; me: string; content: Content; active: boolean; onExpired: () => void;
 } & HeaderProps;
-type HeaderProps = { name: string; exitLabel: string; /** Ausente en PC, donde la cuenta la decide el Riot Client. */ onExit?: () => void };
+type HeaderProps = { name: string; exitLabel: string; /** Absent on Windows, where the Riot Client decides the account. */ onExit?: () => void };
 
-/** Se actualiza al abrir la pestaña o cambiar de modo; las partidas ya vistas salen de la caché. */
+/** Refreshes when the tab opens or the mode changes; matches already seen come from the cache. */
 export function Career({ api, loader, me, content, active, onExpired, ...header }: Props) {
   const [queue, setQueue] = useState<CareerQueue>('competitive');
   const [byQueue, setByQueue] = useState<Partial<Record<CareerQueue, CareerData>>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Cada carga invalida a la anterior, para que un modo no pise los datos de otro.
+  // Each load cancels the previous one, so one mode can't overwrite another's data.
   const run = useRef(0);
   const { preAscendantSeasons } = content;
 
@@ -37,7 +37,7 @@ export function Career({ api, loader, me, content, active, onExpired, ...header 
       await fetchCareer(api, loader, me, queue, preAscendantSeasons, (next) => {
         if (!current()) return false;
         latest = next;
-        // Al refrescar, la lista visible no se encoge mientras se vuelve a llenar.
+        // On refresh, the visible list doesn't shrink while it fills in again.
         setByQueue((all) => {
           const prev = all[queue];
           return prev && next.matches.length < prev.matches.length ? all : { ...all, [queue]: next };
@@ -188,7 +188,7 @@ function RankCard({ rank, content }: { rank: Rank; content: Content }) {
   const tier = content.tiers[rank.tier ?? 0];
   const peak = rank.peak ? content.tiers[rank.peak]?.name : null;
   const rr = rank.tier ? rank.rr : null;
-  // La tarjeta toma el color oficial del rango.
+  // The card takes the rank's official color.
   const color = rank.tier ? tier?.color ?? C.dim : C.dim;
   return (
     <View style={[s.rank, { borderColor: color }]}>

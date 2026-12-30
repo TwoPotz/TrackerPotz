@@ -4,14 +4,14 @@ export type Content = {
   agents: Record<string, { name: string; icon: string }>;
   maps: Record<string, { name: string; image: string }>;
   tiers: Record<number, { name: string; icon: string; color: string }>;
-  /** Temporadas con la numeración de rangos anterior a Ascendant. */
+  /** Seasons that use the rank numbering from before Ascendant. */
   preAscendantSeasons: string[];
 };
 export const EMPTY_CONTENT: Content = { agents: {}, maps: {}, tiers: {}, preAscendantSeasons: [] };
 
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
-/** Nombres e iconos públicos; esta petición no lleva credenciales. */
+/** Public names and icons; this request carries no credentials. */
 export async function loadContent(): Promise<Content> {
   const base = 'https://valorant-api.com/v1';
   const [agents, maps, tiers, seasons] = await Promise.all([

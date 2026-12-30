@@ -6,7 +6,7 @@ export const AUTHORIZE_URL =
 export const LOGOUT_URL = 'https://auth.riotgames.com/logout';
 
 export type Tokens = { accessToken: string; idToken: string };
-/** Vive solo en memoria: nunca se escribe en disco ni en logs. */
+/** Lives in memory only: never written to disk or logs. */
 export type Session = {
   accessToken: string;
   entitlement: string;
@@ -16,7 +16,7 @@ export type Session = {
   clientVersion: string;
 };
 
-/** Tokens del redirect final de Riot, o null si la URL no es ese redirect. */
+/** Tokens from Riot's final redirect, or null if the URL isn't that redirect. */
 export function parseRedirect(url: string): Tokens | null {
   if (!/^https:\/\/(www\.)?playvalorant\.com\//.test(url)) return null;
   const hash = url.indexOf('#');
@@ -30,14 +30,14 @@ export function parseRedirect(url: string): Tokens | null {
   return accessToken && idToken ? { accessToken, idToken } : null;
 }
 
-/** Riot muestra su formulario en este host cuando ya no hay una sesión guardada. */
+/** Riot shows its form on this host when there is no saved session. */
 export const needsLogin = (url: string) => url.startsWith('https://authenticate.riotgames.com/');
 
 const SHARDS: Record<string, string> = {
   na: 'na', latam: 'na', br: 'na', eu: 'eu', ap: 'ap', kr: 'kr',
 };
 
-/** Lista cerrada: la región forma parte del host al que se envía el token. */
+/** Closed list: the region is part of the host the token is sent to. */
 export function shardFor(region: string): string {
   const shard = Object.hasOwn(SHARDS, region) ? SHARDS[region] : undefined;
   if (!shard) throw new Error(`Unsupported region: ${region}`);

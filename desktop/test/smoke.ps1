@@ -1,4 +1,4 @@
-# Arranca el .exe contra un Riot Client simulado: mide consumo y comprueba que minimizada no consulta.
+# Runs the .exe against a simulated Riot Client: measures usage and checks that it stops polling when minimized.
 param([string]$Exe)
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:RUNNER_TEMP 'riot'
@@ -14,15 +14,15 @@ function Tree($id) { $id; Get-CimInstance Win32_Process -Filter "ParentProcessId
 function Cpu($ids) { (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
 try {
   Start-Sleep 20
-  if ($app.HasExited) { throw "La app se cerró sola con código $($app.ExitCode)" }
+  if ($app.HasExited) { throw "The app exited by itself with code $($app.ExitCode)" }
   $ids = Tree $app.Id
   $start = Cpu $ids; $before = Hits
   Start-Sleep 32
   $visible = (Hits) - $before
   $cpu = ((Cpu $ids) - $start) / 32 / [Environment]::ProcessorCount * 100
   $p = Get-Process -Id $ids -ErrorAction SilentlyContinue
-  "Procesos: {0} | Memoria privada: {1:N0} MB | CPU en reposo: {2:N2} % | .exe: {3:N1} MB" -f $p.Count, (($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), $cpu, ((Get-Item $Exe).Length / 1MB)
-  if ($visible -lt 1) { throw 'Con la ventana abierta no consultó al Riot Client' }
+  "Processes: {0} | Private memory: {1:N0} MB | Idle CPU: {2:N2} % | .exe: {3:N1} MB" -f $p.Count, (($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), $cpu, ((Get-Item $Exe).Length / 1MB)
+  if ($visible -lt 1) { throw 'It never polled the Riot Client with the window open' }
 
   Add-Type -Namespace Win -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'
   $app.Refresh(); $window = $app.MainWindowHandle
@@ -34,9 +34,9 @@ try {
   [Win.Api]::ShowWindow($window, 9) | Out-Null
   Start-Sleep 4
   $restored = (Hits) - $before - $minimized
-  "Consultas: $visible abierta (32 s) | $minimized minimizada (35 s) | $restored al restaurar"
-  if ($minimized -ne 0) { throw 'Minimizada siguió consultando' }
-  if ($restored -lt 1) { throw 'No reanudó al restaurar' }
+  "Requests: $visible open (32 s) | $minimized minimized (35 s) | $restored after restoring"
+  if ($minimized -ne 0) { throw 'It kept polling while minimized' }
+  if ($restored -lt 1) { throw 'It did not resume after restoring' }
 } finally {
   Stop-Process -Id $app.Id, $fake.Id -ErrorAction SilentlyContinue
 }

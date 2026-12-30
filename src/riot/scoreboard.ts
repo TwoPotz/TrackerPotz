@@ -14,13 +14,13 @@ export type ScoreRow = {
 };
 export type Scoreboard = {
   minutes: number;
-  /** Mi equipo primero. En Deathmatch hay un solo grupo con todos. */
+  /** My team first. Deathmatch has a single group with everyone. */
   groups: { side: 'us' | 'them' | 'all'; rows: ScoreRow[] }[];
-  /** Quién ganó cada ronda, en orden. */
+  /** Who won each round, in order. */
   rounds: ('us' | 'them')[];
 };
 
-/** Sin nombres: el historial no permite saber quién ocultaba el suyo. */
+/** No names: match history doesn't tell who was hiding theirs. */
 export function toScoreboard(d: any, me: string): Scoreboard {
   const players: any[] = (d.players ?? []).filter((p: any) => p.stats);
   const myTeam = players.find((p) => p.subject === me)?.teamId;

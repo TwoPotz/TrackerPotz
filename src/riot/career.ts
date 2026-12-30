@@ -2,7 +2,7 @@ import type { RiotApi } from './api';
 import { toScoreboard, type Scoreboard } from './scoreboard';
 import { computeStats, rethrowUnless404, type StatsLoader } from './stats';
 
-/** Una sola página del historial de Riot. */
+/** A single page of Riot's match history. */
 export const CAREER_MATCHES = 20;
 const MIN_MAP_GAMES = 2;
 const MIN_TREND_GAMES = 4;
@@ -16,16 +16,16 @@ export type CareerMatch = {
   queue: string;
   startedAt: number;
   agentId: string;
-  /** null en Deathmatch, donde no hay equipos. */
+  /** null in Deathmatch, which has no teams. */
   result: 'win' | 'loss' | 'draw' | null;
   score: string;
   kills: number;
   deaths: number;
   assists: number;
   hs: number | null;
-  /** Puntuación media de combate por ronda. */
+  /** Average combat score per round. */
   acs: number | null;
-  /** RR ganados o perdidos; null si no es competitiva. */
+  /** RR won or lost; null if the match isn't competitive. */
   rr: number | null;
   scoreboard: Scoreboard;
 };
@@ -36,7 +36,7 @@ export type Insights = {
   bestMap: { mapId: string; win: number; games: number } | null;
   hsTrend: { delta: number; games: number } | null;
 };
-/** Totales, insights y gráfica no cuentan Deathmatch, que los distorsiona. */
+/** Totals, insights and the chart leave out Deathmatch, which would skew them. */
 export type Career = { rank: Rank; totals: Totals; insights: Insights; matches: CareerMatch[] };
 
 export function toCareerMatch(id: string, d: any, me: string, rr: number | null): CareerMatch | null {
@@ -63,7 +63,7 @@ export function toCareerMatch(id: string, d: any, me: string, rr: number | null)
   };
 }
 
-/** Rango máximo. Antes de Ascendant (episodio 5), Immortal empezaba tres niveles más abajo. */
+/** Peak rank. Before Ascendant (episode 5), Immortal started three tiers lower. */
 export function peakTier(mmr: any, preAscendantSeasons: string[]): number | null {
   const seasons = mmr?.QueueSkills?.competitive?.SeasonalInfoBySeasonID ?? {};
   let peak = 0;
@@ -88,7 +88,7 @@ export function toRank(updates: any, mmr: any, preAscendantSeasons: string[], no
   };
 }
 
-/** Las partidas llegan de la más reciente a la más antigua. */
+/** Matches arrive newest first. */
 export function toInsights(matches: CareerMatch[]): Insights {
   const played = matches.filter((m) => m.result);
   const first = played[0]?.result;
@@ -124,7 +124,7 @@ export function toInsights(matches: CareerMatch[]): Insights {
 
 export type Breakdown = { id: string; games: number; win: number; kd: number };
 
-/** Lo más jugado por agente o mapa, sin contar Deathmatch. */
+/** Most played agents or maps, leaving out Deathmatch. */
 export function breakdown(matches: CareerMatch[], by: 'agentId' | 'mapId', limit = 3): Breakdown[] {
   const groups = new Map<string, CareerMatch[]>();
   for (const m of matches) {
@@ -141,7 +141,7 @@ export function breakdown(matches: CareerMatch[], by: 'agentId' | 'mapId', limit
     .slice(0, limit);
 }
 
-/** Llama a onUpdate tras cada partida para que la vista se vaya llenando; si devuelve false, se detiene. */
+/** Calls onUpdate after each match so the view fills in gradually; stops if it returns false. */
 export async function fetchCareer(
   api: RiotApi, loader: StatsLoader, me: string, queue: CareerQueue,
   preAscendantSeasons: string[], onUpdate: (c: Career) => boolean,

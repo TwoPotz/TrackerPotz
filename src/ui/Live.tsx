@@ -67,7 +67,7 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
         setError(e instanceof HttpError ? e.message : 'Can’t reach Riot');
       } finally {
         busy = false;
-        // En segundo plano no se consulta; al volver, el listener reanuda.
+        // No polling in the background; the listener resumes on return.
         if (alive && isForeground()) timer = setTimeout(poll, wait);
       }
     };

@@ -1,16 +1,16 @@
-// Riot Client simulado: node fake-riot-client.mjs <carpeta> <key.pem> <cert.pem> [región]
-// Escribe el lockfile en <carpeta> (úsala como LOCALAPPDATA) y anota cada consulta en hits.log.
-// Sin región responde como si Valorant estuviera cerrado, así la app no llama a Riot.
+// Simulated Riot Client: node fake-riot-client.mjs <folder> <key.pem> <cert.pem> [region]
+// Writes the lockfile in <folder> (use it as LOCALAPPDATA) and records each request in hits.log.
+// With no region it answers as if Valorant were closed, so the app never calls Riot.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { join } from 'node:path';
 
 const [dir, key, cert, region] = process.argv.slice(2);
-const auth = `Basic ${Buffer.from('riot:prueba').toString('base64')}`;
+const auth = `Basic ${Buffer.from('riot:test').toString('base64')}`;
 const replies = {
   '/product-session/v1/external-sessions': region
     ? { a: { productId: 'valorant', launchConfiguration: { arguments: [`-ares-deployment=${region}`] } } } : {},
-  '/entitlements/v1/token': { accessToken: 'falso', token: 'falso', subject: 'yo' },
+  '/entitlements/v1/token': { accessToken: 'fake', token: 'fake', subject: 'me' },
 };
 createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
   const ok = req.headers.authorization === auth && req.url in replies;
@@ -20,5 +20,5 @@ createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) =>
   const config = join(dir, 'Riot Games', 'Riot Client', 'Config');
   mkdirSync(config, { recursive: true });
   writeFileSync(join(dir, 'hits.log'), '');
-  writeFileSync(join(config, 'lockfile'), `Riot Client:1:${this.address().port}:prueba:https`);
+  writeFileSync(join(config, 'lockfile'), `Riot Client:1:${this.address().port}:test:https`);
 });

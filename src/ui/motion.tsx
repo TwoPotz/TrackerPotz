@@ -4,8 +4,8 @@ import { CrosshairIcon } from './icons';
 import { C } from './theme';
 
 /**
- * Valor 0→1 en bucle; se queda quieto si el usuario activó Reducir movimiento.
- * En PC siempre está quieto: animar en JS gastaría CPU mientras juegas.
+ * Looping 0→1 value; stays still if the user turned on Reduce Motion.
+ * On Windows it's always still: animating in JS would use CPU while you play.
  */
 function useLoop(duration: number, still: number) {
   const value = useRef(new Animated.Value(still)).current;

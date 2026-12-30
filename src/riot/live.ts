@@ -4,7 +4,7 @@ export type Player = {
   puuid: string;
   isMe: boolean;
   enemy: boolean;
-  /** El jugador activó ocultar su nombre: se muestran sus stats, pero su nombre nunca se consulta. */
+  /** The player chose to hide their name: their stats are shown, but their name is never requested. */
   hidden: boolean;
   agentId: string;
   name: string | null;
@@ -25,7 +25,7 @@ function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
         puuid: p.Subject,
         isMe,
         enemy: myTeam !== undefined && p.TeamID !== myTeam,
-        // Ante la duda (campo ausente) se trata como oculto.
+        // When in doubt (missing field), treat the player as hidden.
         hidden: !isMe && p.PlayerIdentity?.Incognito !== false,
         agentId: String(p.CharacterID ?? '').toLowerCase(),
         name: null,
@@ -41,7 +41,7 @@ export function parsePregame(m: any, me: string): LiveMatch {
   };
 }
 
-/** Aliados primero, para que sus stats se carguen antes que las del rival. */
+/** Allies first, so their stats load before the enemy team's. */
 export function parseCore(m: any, me: string): LiveMatch {
   const players: any[] = m.Players ?? [];
   const myTeam = players.find((p) => p.Subject === me)?.TeamID;

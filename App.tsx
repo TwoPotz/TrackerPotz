@@ -22,7 +22,7 @@ type Screen =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ at: 'home' });
-  // Solo al abrir la app: si la sesión de Riot sigue viva, entra directo a la partida.
+  // Only when the app opens: if the Riot session is still alive, go straight to the match.
   const [checking, setChecking] = useState(true);
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
 
@@ -35,7 +35,7 @@ export default function App() {
       setScreen({ at: 'home', error: e instanceof Error ? e.message : 'Couldn’t connect' });
     }
   };
-  // Con la cookie de Riot aún válida, esta pantalla renueva el token sin pedir datos.
+  // While Riot's cookie is still valid, this screen renews the token without asking for anything.
   const relogin = useCallback(() => setScreen({ at: 'login', logout: false }), []);
 
   if (!fontsLoaded && !fontError) return <View style={s.fill} />;

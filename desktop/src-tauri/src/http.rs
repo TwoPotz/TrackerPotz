@@ -1,4 +1,4 @@
-//! Peticiones a Riot desde Rust, porque sus servidores no permiten CORS a una página web.
+//! Requests to Riot go through Rust because its servers don't allow CORS from a web page.
 
 use std::{collections::HashMap, time::Duration};
 
@@ -10,12 +10,12 @@ pub struct Client(reqwest::Client);
 
 impl Client {
     pub fn new() -> Self {
-        // Sin redirecciones: el token no puede acabar en un host fuera de la lista.
+        // No redirects: the token can't end up on a host outside the list.
         let client = reqwest::Client::builder()
             .redirect(Policy::none())
             .timeout(Duration::from_secs(15))
             .build()
-            .expect("cliente HTTP");
+            .expect("HTTP client");
         Self(client)
     }
 }
@@ -26,7 +26,7 @@ pub struct Response {
     text: String,
 }
 
-/// La interfaz solo puede hablar con los servidores de partida y el catálogo público.
+/// The interface can only talk to the game servers and the public catalog.
 fn allowed(url: &Url) -> bool {
     let host = url.host_str().unwrap_or_default();
     url.scheme() == "https"
@@ -42,22 +42,22 @@ pub async fn http_request(
     headers: HashMap<String, String>,
     body: Option<String>,
 ) -> Result<Response, String> {
-    let url = Url::parse(&url).map_err(|_| "URL no válida")?;
+    let url = Url::parse(&url).map_err(|_| "Invalid URL")?;
     if !allowed(&url) {
-        return Err("Host no permitido".into());
+        return Err("Host not allowed".into());
     }
     let method = match method.as_str() {
         "GET" => Method::GET,
-        // Riot usa PUT para leer nombres; es la única ruta que lo necesita.
+        // Riot uses PUT to read names; it's the only path that needs it.
         "PUT" if url.path() == "/name-service/v2/players" => Method::PUT,
-        _ => return Err("Método no permitido".into()),
+        _ => return Err("Method not allowed".into()),
     };
-    let headers: HeaderMap = (&headers).try_into().map_err(|_| "Cabeceras no válidas")?;
+    let headers: HeaderMap = (&headers).try_into().map_err(|_| "Invalid headers")?;
     let mut request = client.0.request(method, url).headers(headers);
     if let Some(body) = body {
         request = request.body(body);
     }
-    // without_url: la ruta lleva identificadores de jugadores.
+    // without_url: the path contains player IDs.
     let response = request.send().await.map_err(|e| e.without_url().to_string())?;
     let status = response.status().as_u16();
     let text = response.text().await.map_err(|e| e.without_url().to_string())?;
@@ -69,7 +69,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn solo_permite_hosts_de_la_lista() {
+    fn only_allows_listed_hosts() {
         let ok = |u: &str| allowed(&Url::parse(u).unwrap());
         assert!(ok("https://glz-latam-1.na.a.pvp.net/core-game/v1/players/x"));
         assert!(ok("https://valorant-api.com/v1/version"));

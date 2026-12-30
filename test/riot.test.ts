@@ -20,7 +20,7 @@ const stub = (over: Record<string, unknown>) => ({
 }) as unknown as RiotApi;
 
 describe('auth', () => {
-  it('extrae tokens solo del redirect de playvalorant.com', () => {
+  it('extracts tokens only from the playvalorant.com redirect', () => {
     const f = '#access_token=a%2Eb&scope=openid&id_token=c&expires_in=3600';
     expect(parseRedirect(`https://playvalorant.com/opt_in${f}`)).toEqual({ accessToken: 'a.b', idToken: 'c' });
     expect(parseRedirect(`https://playvalorant.com/es-es/opt_in/${f}`)).not.toBeNull();
@@ -28,17 +28,17 @@ describe('auth', () => {
     expect(parseRedirect(`http://playvalorant.com/opt_in${f}`)).toBeNull();
     expect(parseRedirect('https://playvalorant.com/opt_in#error=access_denied')).toBeNull();
   });
-  it('reconoce cuándo Riot pide iniciar sesión', () => {
+  it('recognizes when Riot asks to sign in', () => {
     expect(needsLogin('https://authenticate.riotgames.com/?client_id=x')).toBe(true);
     expect(needsLogin('https://auth.riotgames.com/authorize?x')).toBe(false);
     expect(needsLogin('https://playvalorant.com/opt_in')).toBe(false);
   });
-  it('mapea LATAM y Brasil al shard na y rechaza regiones desconocidas', () => {
+  it('maps LATAM and Brazil to the na shard and rejects unknown regions', () => {
     expect([shardFor('latam'), shardFor('br'), shardFor('eu')]).toEqual(['na', 'na', 'eu']);
     expect(() => shardFor('x.evil.io/')).toThrow();
     expect(() => shardFor('constructor')).toThrow();
   });
-  it('arma la sesión y manda los tokens solo a Riot', async () => {
+  it('builds the session and sends tokens only to Riot', async () => {
     const f = vi.fn(async (url: string, _init?: any) =>
       url.includes('entitlements') ? reply({ entitlements_token: 'E' })
       : url.includes('userinfo') ? reply({ sub: 'me' })
@@ -59,33 +59,33 @@ describe('auth', () => {
 });
 
 describe('http', () => {
-  it('reconoce el token caducado y no filtra la ruta', async () => {
+  it('recognizes an expired token and does not leak the path', async () => {
     vi.stubGlobal('fetch', async () => reply({ errorCode: 'BAD_CLAIMS' }, 400));
-    const e = await http('https://pd.na.a.pvp.net/mmr/secreto').catch((x) => x);
+    const e = await http('https://pd.na.a.pvp.net/mmr/secret').catch((x) => x);
     expect(e.expired).toBe(true);
-    expect(e.message).not.toContain('secreto');
+    expect(e.message).not.toContain('secret');
   });
-  it('tolera cuerpos que no son JSON', async () => {
+  it('tolerates bodies that are not JSON', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>', { status: 503 }));
     await expect(http('https://x.y/z')).rejects.toMatchObject({ status: 503, expired: false });
   });
 });
 
-describe('partida en vivo', () => {
-  it('separa aliados y rivales, y no consulta el nombre de jugadores ocultos de ningún equipo', async () => {
+describe('live match', () => {
+  it('separates allies and enemies, and never requests the names of hidden players on either team', async () => {
     const api = stub({
       corePlayer: async () => ({ MatchID: 'm' }),
       coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS', MapID: 'x', Players: [
         player('rival', 'Red', false), player('rivalOculto', 'Red', true), player('oculto', 'Blue', true), player('dudoso', 'Blue'),
-        player('amigo', 'Blue', false), player('me', 'Blue', true)] }),
+        player('friend', 'Blue', false), player('me', 'Blue', true)] }),
     });
     const live = await fetchLive(api, 'me', new Map());
     expect(live!.players.map((p) => [p.puuid, p.enemy, p.hidden, p.name])).toEqual([
       ['me', false, false, 'me#T'], ['oculto', false, true, null], ['dudoso', false, true, null],
-      ['amigo', false, false, 'amigo#T'], ['rival', true, false, 'rival#T'], ['rivalOculto', true, true, null]]);
-    expect(api.names).toHaveBeenCalledWith(['me', 'amigo', 'rival']);
+      ['friend', false, false, 'friend#T'], ['rival', true, false, 'rival#T'], ['rivalOculto', true, true, null]]);
+    expect(api.names).toHaveBeenCalledWith(['me', 'friend', 'rival']);
   });
-  it('lee la selección de agente y cachea nombres', async () => {
+  it('reads agent select and caches names', async () => {
     const api = stub({
       pregamePlayer: async () => ({ MatchID: 'p' }),
       pregameMatch: async () => ({ ID: 'p', AllyTeam: { Players: [player('me', 'Blue', false)] } }),
@@ -95,7 +95,7 @@ describe('partida en vivo', () => {
     await fetchLive(api, 'me', names);
     expect(api.names).toHaveBeenCalledTimes(1);
   });
-  it('devuelve null fuera de partida', async () => {
+  it('returns null outside a match', async () => {
     expect(await fetchLive(stub({}), 'me', new Map())).toBeNull();
   });
 });
@@ -106,11 +106,11 @@ describe('stats', () => {
     teams: [{ teamId: 'Blue', won }, { teamId: 'Red', won: !won }],
     roundResults: [{ playerStats: [{ subject: 'a', damage: [{ headshots: 1, bodyshots: 2, legshots: 1 }] }] }],
   });
-  it('calcula K/D, HS% y victorias', () => {
+  it('computes K/D, HS% and win rate', () => {
     expect(computeStats([match(true), match(false)], 'a')).toEqual({ matches: 2, kd: 2, hs: 25, win: 50 });
     expect(computeStats([], 'a')).toEqual({ matches: 0, kd: null, hs: null, win: null });
   });
-  it('no repite partidas compartidas y reintenta tras un fallo', async () => {
+  it('fetches shared matches once and retries after a failure', async () => {
     const matchDetails = vi.fn(async () => match(true));
     const mmr = vi.fn(async () => ({ LatestCompetitiveUpdate: { TierAfterUpdate: 16 } }));
     mmr.mockRejectedValueOnce(new HttpError(429, '', 'h'));
@@ -130,7 +130,7 @@ describe('career', () => {
     teams: [{ teamId: 'Red', ...other }, { teamId: 'Blue', ...mine }],
     roundResults: [],
   });
-  it('distingue victoria, derrota, empate y Deathmatch', () => {
+  it('tells win, loss, draw and Deathmatch apart', () => {
     const result = (q: string, a: boolean, b: boolean) => {
       const m = toCareerMatch('x', detail(q, { won: a, roundsWon: 13 }, { won: b, roundsWon: 9 }), 'me', null)!;
       return [m.result, m.score];
@@ -140,7 +140,7 @@ describe('career', () => {
     expect(result('competitive', false, false)).toEqual(['draw', '13–9']);
     expect(result('deathmatch', true, false)).toEqual([null, '']);
   });
-  it('une RR con su partida, excluye Deathmatch del promedio y omite partidas borradas', async () => {
+  it('joins RR with its match, leaves Deathmatch out of averages and skips deleted matches', async () => {
     const details: Record<string, any> = {
       a: detail('competitive', { won: true, roundsWon: 13 }, { won: false, roundsWon: 9 }),
       dm: detail('deathmatch', { won: false }, { won: true }),
@@ -159,7 +159,7 @@ describe('career', () => {
     expect(last.matches[0].acs).toBe(200);
     expect(history.mock.calls[0][2]).toBeUndefined();
   });
-  it('se detiene cuando la vista ya no quiere más datos', async () => {
+  it('stops when the view wants no more data', async () => {
     const matchDetails = vi.fn();
     const api = {
       mmr: async () => null, competitiveUpdates: async () => null, matchDetails,
@@ -168,24 +168,24 @@ describe('career', () => {
     await fetchCareer(api, new StatsLoader(api), 'me', 'unrated', [], () => false);
     expect(matchDetails).not.toHaveBeenCalled();
   });
-  it('corrige el rango máximo de temporadas anteriores a Ascendant', () => {
+  it('corrects peak rank from seasons before Ascendant', () => {
     const mmr = (id: string, tier: number) => ({ QueueSkills: { competitive: { SeasonalInfoBySeasonID: { [id]: { CompetitiveTier: 0, WinsByTier: { [tier]: 1, 5: 2 } } } } } });
     expect(peakTier(mmr('old', 21), ['old'])).toBe(24);
     expect(peakTier(mmr('new', 21), ['old'])).toBe(21);
     expect(peakTier(mmr('old', 18), ['old'])).toBe(18);
     expect(peakTier(null, [])).toBeNull();
   });
-  it('suma el RR solo de los últimos 7 días', () => {
+  it('adds up RR from the last 7 days only', () => {
     const now = 1e12, day = 864e5;
     const m = (d: number, rr: number) => ({ MatchStartTime: now - d * day, RankedRatingEarned: rr, TierAfterUpdate: 12, RankedRatingAfterUpdate: 40 });
     expect(toRank({ Matches: [m(1, 20), m(6, -5), m(8, 30)] }, null, [], now).week).toEqual({ rr: 15, games: 2 });
   });
-  it('agrupa por agente, ordena por partidas y omite Deathmatch', () => {
+  it('groups by agent, sorts by matches and skips Deathmatch', () => {
     const g = (agentId: string, result: CareerMatch['result'], kills: number) => ({ agentId, result, kills, deaths: 10 }) as CareerMatch;
     expect(breakdown([g('x', 'win', 5), g('y', 'win', 20), g('y', 'loss', 10), g('z', null, 40)], 'agentId')).toEqual([
       { id: 'y', games: 2, win: 50, kd: 1.5 }, { id: 'x', games: 1, win: 100, kd: 0.5 }]);
   });
-  it('calcula racha, mejor mapa y tendencia sin Deathmatch', () => {
+  it('computes streak, best map and trend without Deathmatch', () => {
     const g = (result: CareerMatch['result'], mapId: string, hs: number) => ({ result, mapId, hs }) as CareerMatch;
     const i = toInsights([g(null, 'z', 90), g('win', 'a', 30), g('win', 'a', 28), g('loss', 'b', 20), g('win', 'c', 22)]);
     expect(i.streak).toEqual({ result: 'win', count: 2 });
@@ -195,27 +195,27 @@ describe('career', () => {
   });
 });
 
-describe('marcador', () => {
+describe('scoreboard', () => {
   const p = (subject: string, teamId: string, score: number) => ({
-    subject, teamId, characterId: 'AG', competitiveTier: 12, gameName: 'secreto', stats: { kills: 1, deaths: 1, assists: 1, score, roundsPlayed: 2 },
+    subject, teamId, characterId: 'AG', competitiveTier: 12, gameName: 'secret', stats: { kills: 1, deaths: 1, assists: 1, score, roundsPlayed: 2 },
   });
   const d = (queueID: string) => ({
     matchInfo: { queueID, gameLengthMillis: 1_800_000 },
-    players: [p('rival', 'Red', 900), p('me', 'Blue', 400), p('amigo', 'Blue', 600)],
+    players: [p('rival', 'Red', 900), p('me', 'Blue', 400), p('friend', 'Blue', 600)],
     teams: [],
     roundResults: ['Blue', 'Red'].map((winningTeam) => ({
       winningTeam, playerStats: [{ subject: 'me', damage: [{ damage: 150, headshots: 1, bodyshots: 1, legshots: 0 }] }],
     })),
   });
-  it('pone mi equipo primero, ordena por puntuación y no expone identidades', () => {
+  it('puts my team first, sorts by score and exposes no identities', () => {
     const s = toScoreboard(d('competitive'), 'me');
     expect(s.groups.map((g) => [g.side, g.rows.map((r) => r.acs)])).toEqual([['us', [300, 200]], ['them', [450]]]);
     expect(s.groups[0].rows[1]).toMatchObject({ isMe: true, adr: 150, hs: 50 });
     expect(s.rounds).toEqual(['us', 'them']);
     expect(s.minutes).toBe(30);
-    expect(JSON.stringify(s)).not.toMatch(/secreto|rival|amigo/);
+    expect(JSON.stringify(s)).not.toMatch(/secret|rival|friend/);
   });
-  it('junta a todos en Deathmatch', () => {
+  it('groups everyone together in Deathmatch', () => {
     const s = toScoreboard(d('deathmatch'), 'me');
     expect(s.groups).toHaveLength(1);
     expect(s.groups[0].rows).toHaveLength(3);
@@ -223,8 +223,8 @@ describe('marcador', () => {
   });
 });
 
-describe('PC', () => {
-  it('solo cambia de vista si cambia la cuenta o la región', () => {
+describe('Windows', () => {
+  it('resets the view only if the account or region changes', () => {
     const a = { accessToken: '1', entitlement: 'e', puuid: 'p', region: 'na', shard: 'na', clientVersion: 'v' };
     expect(sameAccount(a, { ...a, accessToken: '2' })).toBe(true);
     expect(sameAccount(a, { ...a, puuid: 'q' })).toBe(false);

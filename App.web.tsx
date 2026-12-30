@@ -14,7 +14,7 @@ import { C } from './src/ui/theme';
 
 const CHECK_MS = 15_000;
 
-/** Versión de PC: sigue a la cuenta que esté abierta en el Riot Client, sin login propio. */
+/** Windows version: follows the account signed in to the Riot Client, with no sign-in of its own. */
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState<string>();
@@ -26,7 +26,7 @@ export default function App() {
     let alive = true;
     let busy = false;
     const check = async () => {
-      // Con la ventana minimizada no se consulta nada.
+      // Nothing is requested while the window is minimized.
       if (busy || !isForeground()) return;
       busy = true;
       try {
@@ -48,7 +48,7 @@ export default function App() {
     return () => { alive = false; clearInterval(timer); unsubscribe(); };
   }, []);
 
-  // El Riot Client renueva el token por su cuenta; se recoge en la siguiente revisión.
+  // The Riot Client renews the token by itself; the next check picks it up.
   const onExpired = useCallback(() => { renew.current = true; }, []);
 
   if (!fontsLoaded && !fontError) return <View style={s.fill} />;

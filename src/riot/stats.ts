@@ -1,7 +1,7 @@
 import type { RiotApi } from './api';
 import { HttpError } from './http';
 
-/** Cada detalle de partida pesa cientos de KB: cinco es el equilibrio en datos móviles. */
+/** Each match detail weighs hundreds of KB: five is the balance on mobile data. */
 export const RECENT_MATCHES = 5;
 
 export type Stats = {
@@ -37,7 +37,7 @@ export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier'>
   };
 }
 
-/** Carga stats de uno en uno para no provocar un 429, reutilizando partidas compartidas. */
+/** Loads players one at a time to avoid a 429, reusing shared matches. */
 export class StatsLoader {
   private players = new Map<string, Promise<Stats>>();
   private details = new Map<string, Promise<any>>();
@@ -76,7 +76,7 @@ export class StatsLoader {
   }
 }
 
-/** Conserva solo lo que usan computeStats, Career y el marcador; el resto ocuparía memoria sin motivo. */
+/** Keeps only what computeStats, Career and the scoreboard use; the rest would waste memory. */
 function slim(d: any) {
   return {
     matchInfo: d.matchInfo && {

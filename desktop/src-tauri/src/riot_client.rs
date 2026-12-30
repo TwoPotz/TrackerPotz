@@ -1,5 +1,5 @@
-//! Lee la sesión ya abierta en el Riot Client a través de su API local.
-//! No guarda nada: ni contraseña del cliente ni tokens tocan el disco.
+//! Reads the session already open in the Riot Client through its local API.
+//! Stores nothing: neither the client password nor the tokens touch the disk.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -12,7 +12,7 @@ struct Lockfile {
     password: String,
 }
 
-/// Formato: nombre:pid:puerto:contraseña:protocolo
+/// Format: name:pid:port:password:protocol
 fn parse_lockfile(text: &str) -> Option<Lockfile> {
     let parts: Vec<&str> = text.trim().split(':').collect();
     match parts[..] {
@@ -26,7 +26,7 @@ fn lockfile_path() -> Option<PathBuf> {
     Some(base.join("Riot Games").join("Riot Client").join("Config").join("lockfile"))
 }
 
-/// Valorant recibe su región como argumento de arranque; sin él, el juego no está abierto.
+/// Valorant gets its region as a launch argument; without it, the game isn't open.
 fn parse_region(sessions: &Value) -> Option<String> {
     sessions
         .as_object()?
@@ -46,7 +46,7 @@ pub struct LocalSession {
 }
 
 async fn read_session(lock: Lockfile) -> Option<LocalSession> {
-    // El Riot Client usa un certificado autofirmado. Este cliente solo habla con 127.0.0.1.
+    // The Riot Client uses a self-signed certificate. This client only talks to 127.0.0.1.
     let client = reqwest::Client::builder()
         .danger_accept_invalid_certs(true)
         .no_proxy()
@@ -71,7 +71,7 @@ async fn read_session(lock: Lockfile) -> Option<LocalSession> {
     })
 }
 
-/// None si el Riot Client o Valorant están cerrados.
+/// None if the Riot Client or Valorant is closed.
 #[tauri::command]
 pub async fn local_session() -> Option<LocalSession> {
     let text = std::fs::read_to_string(lockfile_path()?).ok()?;
@@ -84,15 +84,15 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn lee_el_lockfile() {
+    fn reads_the_lockfile() {
         let lock = parse_lockfile("Riot Client:1234:51234:s3cr3t_-:https\n").unwrap();
         assert_eq!(lock, Lockfile { port: 51234, password: "s3cr3t_-".into() });
         assert_eq!(parse_lockfile(""), None);
-        assert_eq!(parse_lockfile("a:b:no-es-puerto:c:https"), None);
+        assert_eq!(parse_lockfile("a:b:not-a-port:c:https"), None);
     }
 
     #[test]
-    fn obtiene_la_region_solo_de_valorant() {
+    fn gets_the_region_only_from_valorant() {
         let args = |product: &str| json!({ "x": {
             "productId": product,
             "launchConfiguration": { "arguments": ["-foo", "-ares-deployment=latam"] }
@@ -103,7 +103,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn lockfile_viejo_con_el_cliente_cerrado() {
+    async fn stale_lockfile_with_the_client_closed() {
         let port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
         assert!(read_session(Lockfile { port, password: "x".into() }).await.is_none());
     }

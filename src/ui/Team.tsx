@@ -8,7 +8,7 @@ import { C, F } from './theme';
 
 export type StatsState = Record<string, Stats | 'error' | undefined>;
 
-/** Diez filas caben sin scroll; solo Deathmatch, con más jugadores, lo necesita. */
+/** Ten rows fit without scrolling; only Deathmatch, with more players, needs it. */
 const MAX_FIT = 10;
 
 export function Team({ match, stats, content }: { match: LiveMatch; stats: StatsState; content: Content }) {
@@ -74,7 +74,7 @@ function MatchHeader({ match, stats, content }: { match: LiveMatch; stats: Stats
   );
 }
 
-/** Limita el tamaño de texto del sistema para que las diez filas sigan cabiendo. */
+/** Caps system text scaling so the ten rows still fit. */
 function T(props: TextProps) {
   return <Text maxFontSizeMultiplier={1.15} {...props} />;
 }
