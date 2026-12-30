@@ -42,7 +42,7 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
           {m.rr !== null ? <T style={s.rr}>{signed(m.rr, 0)} RR</T> : null}
         </View>
       </View>
-      {rounds.length > 1 ? <Rounds rounds={rounds} /> : null}
+      {rounds.length > 1 ? <Rounds rounds={rounds} queue={m.queue} /> : null}
       {groups.map(({ side, rows }) => (
         <View key={side} style={s.group}>
           <View style={s.groupHead}>
@@ -59,19 +59,45 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
   );
 }
 
-/** Your rounds on top and the enemy's below, so it doesn't rely on color alone. */
-function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
-  const won = rounds.filter((r) => r === 'us').length;
+/** Rounds per half in the modes that switch sides. */
+const HALF: Record<string, number> = { competitive: 12, unrated: 12, premier: 12, swiftplay: 4, spikerush: 3 };
+const PER_LINE = 12;
+
+function Rounds({ rounds, queue }: { rounds: Scoreboard['rounds']; queue: string }) {
+  const half = HALF[queue];
+  const parts = half
+    ? [['1st half', 0, half], ['2nd half', half, half * 2], ['Overtime', half * 2, rounds.length]] as const
+    : [['All rounds', 0, rounds.length]] as const;
   return (
-    <View style={s.rounds} accessible accessibilityLabel={`Rounds: you won ${won}, enemy won ${rounds.length - won}`}>
-      <T style={s.label}>ROUNDS</T>
-      <View style={s.strip}>
-        {rounds.map((r, i) => (
-          <View key={i} style={s.round}>
-            <View style={[s.pip, r === 'us' && { backgroundColor: C.good }]} />
-            <View style={[s.pip, r === 'them' && { backgroundColor: C.bad }]} />
+    <View style={s.rounds}>
+      <T style={s.roundsTitle}>ROUNDS</T>
+      {parts.filter(([, from]) => from < rounds.length).map(([label, from, to]) => {
+        const part = rounds.slice(from, to);
+        const won = part.filter((r) => r === 'us').length;
+        return (
+          <View key={label} style={s.half}>
+            <View style={s.halfHead}>
+              <T style={s.label}>{label}</T>
+              <T style={s.label} accessibilityLabel={`${won} won, ${part.length - won} lost`}>
+                <Text style={{ color: C.good }}>{won}</Text> – <Text style={{ color: C.bad }}>{part.length - won}</Text>
+              </T>
+            </View>
+            <View style={s.strip}>
+              {part.map((r, i) => <Round key={i} number={from + i + 1} won={r === 'us'} />)}
+            </View>
           </View>
-        ))}
+        );
+      })}
+    </View>
+  );
+}
+
+function Round({ number, won }: { number: number; won: boolean }) {
+  return (
+    <View style={s.round} accessible accessibilityLabel={`Round ${number}, ${won ? 'won' : 'lost'}`}>
+      <Text style={s.roundNumber} allowFontScaling={false}>{number}</Text>
+      <View style={[s.tile, { backgroundColor: won ? C.good : C.bad }]}>
+        <Text style={s.outcomeLetter} allowFontScaling={false}>{won ? 'W' : 'L'}</Text>
       </View>
     </View>
   );
@@ -119,9 +145,14 @@ const s = StyleSheet.create({
   result: { fontFamily: F.bold, fontSize: 34 },
   rr: { color: C.text, fontFamily: F.semi, fontSize: 20 },
   rounds: { paddingHorizontal: 12, gap: 8 },
-  strip: { flexDirection: 'row', gap: 3 },
-  round: { flex: 1, maxWidth: 16, gap: 3 },
-  pip: { height: 12, borderRadius: 3, backgroundColor: C.card },
+  roundsTitle: { color: C.text, fontFamily: F.bold, fontSize: 17 },
+  half: { gap: 4 },
+  halfHead: { flexDirection: 'row', justifyContent: 'space-between' },
+  strip: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -2, rowGap: 6 },
+  round: { width: `${100 / PER_LINE}%`, paddingHorizontal: 2, gap: 2 },
+  roundNumber: { color: C.dim, fontSize: 11, textAlign: 'center' },
+  tile: { height: 24, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
+  outcomeLetter: { color: C.bg, fontFamily: F.bold, fontSize: 16 },
   group: { paddingHorizontal: 12, gap: 5 },
   groupHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8 },
   side: { flex: 1, fontFamily: F.bold, fontSize: 17 },
