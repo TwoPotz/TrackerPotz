@@ -21,18 +21,19 @@ TrackerPotz shows both teams of your current match on one screen: agent, rank, K
 
 One TypeScript codebase drives both apps. The iPhone version needs nothing running on the PC. The Windows version is a single 4.6 MB `.exe`.
 
-| Live game | Career | Match detail |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/live.png" width="250" alt="Both teams with rank, K/D, headshot and win rate"> | <img src="docs/screenshots/career.png" width="250" alt="Rank card, averages and insights"> | <img src="docs/screenshots/match.png" width="250" alt="Scoreboard and round history of one match"> |
+| Agent select | Live game | Career | Match detail |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/select.png" width="200" alt="Your team while picking agents, with countdown and roles"> | <img src="docs/screenshots/live.png" width="200" alt="Both teams with rank, K/D, headshot and win rate"> | <img src="docs/screenshots/career.png" width="200" alt="Rank card, averages and insights"> | <img src="docs/screenshots/match.png" width="200" alt="Scoreboard and round history of one match"> |
 
 <sub>Screenshots use the built-in demo data.</sub>
 
 ## Features
 
+- **Agent select.** Who has locked, the time left, missing roles, which of your agents could cover them, and each ally's recent record on their pick.
 - **Live game.** Finds your match and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
 - **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match it's inferred from recent games, because Riot doesn't share it.
-- **Career.** Current and peak rank, averages, streak, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
-- **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %.
+- **Career.** Current and peak rank, averages, streak, last session, rank progress, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
+- **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %. Tap a player for KAST, first kills, clutches and more.
 - **Privacy by design.** Players who hide their name appear as "Hidden", and the app never requests their name or links them to a named player's party.
 - **Demo mode.** Explore the interface without a Riot account.
 
@@ -62,7 +63,9 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 ## Engineering decisions
 
-**Rate limits.** Loading ten players means up to 50 match downloads. Players load one at a time, allies first, and each match is fetched once even when several players share it. Only the fields the app uses stay in memory.
+**Rate limits.** Loading ten players means up to 50 match downloads. A shared queue sends three requests at a time: every rank first, then everyone's latest match, then older ones, so useful numbers appear early. A match is fetched once even when several players share it, and only the fields the app uses stay in memory. When Riot answers 429, all requests to that server wait as long as it asks.
+
+**Sessions that outlive their token.** Tokens last an hour. The app renews them in the background behind a stable API object, so the match on screen and its stats survive the change.
 
 **A portable app with low idle cost.** Tauri uses the WebView2 already in Windows instead of bundling Chromium. WebView2 doesn't report when its window is minimized, so Rust sends that event and polling stops.
 
@@ -78,7 +81,7 @@ The two platforms differ only in how they get a session and send requests. Metro
 ## Security
 
 - **Passwords.** You sign in on Riot's own page or in the Riot Client. The app doesn't read or store your password.
-- **Tokens.** The app keeps them in memory and sends them only to Riot. On iPhone, the WebView stores Riot's session cookie.
+- **Tokens.** The app never writes them to storage and sends them only to Riot. On iPhone, the WebView stores Riot's session cookie.
 - **Least privilege on Windows.** The interface can't make network requests itself. Rust accepts only HTTPS to Riot's game servers and the public asset catalog, blocks redirects, and allows only `GET` plus the one `PUT` that Riot uses to look up names.
 - **Self-signed certificate.** The Riot Client's local API uses one, so validation is off only in a separate client that talks to `127.0.0.1`.
 - **Read-only.** No call changes the account or the match. The app doesn't read game memory or draw an overlay.
@@ -120,7 +123,7 @@ npm run desktop:build   # portable .exe, on Windows
 
 ## Status and limits
 
-- Sign-in and Career are confirmed on a real iPhone. Live game has been tested with simulated Riot responses, not yet in a real match.
+- Sign-in, Career and live game work with a real account and match. The agent select screen, progressive loading and background renewal are newer and have only been tested with simulated Riot responses.
 - The Windows app has been tested against a simulated Riot Client, not yet with Valorant running.
 - Live stats cover each player's last five competitive matches, a small sample.
 
