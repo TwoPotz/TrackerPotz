@@ -11,7 +11,9 @@
 
 TypeScript · React Native · Expo · Rust · Tauri 2 · GitHub Actions
 
-**[Download for Windows](https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe)** · [Install on iPhone](#iphone)
+<a href="https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe"><img src="docs/download.svg" width="290" alt="Download TrackerPotz.exe for Windows"></a>
+
+[Install on iPhone](#iphone)
 
 </div>
 
@@ -86,9 +88,11 @@ The two platforms differ only in how they get a session and send requests. Metro
 
 <img src="docs/screenshots/desktop.png" width="300" alt="The Windows app showing both teams">
 
-1. **[Download TrackerPotz.exe](https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe)**. There is no installer.
+1. Download `TrackerPotz.exe` with the button below. There is no installer.
 2. Run it. SmartScreen may warn you because the file isn't signed.
 3. Open Valorant. The app follows whichever account is signed in to the Riot Client.
+
+<a href="https://github.com/TwoPotz/TrackerPotz/releases/latest/download/TrackerPotz.exe"><img src="docs/download.svg" width="290" alt="Download TrackerPotz.exe for Windows"></a>
 
 It needs WebView2, included in Windows 11 and up-to-date Windows 10, which keeps its cache in `%LOCALAPPDATA%\dev.twopotz.trackerpotz`.
 
