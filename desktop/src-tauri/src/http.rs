@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use reqwest::{header::HeaderMap, redirect::Policy, Method, Url};
+use reqwest::{header::{HeaderMap, RETRY_AFTER}, redirect::Policy, Method, Url};
 use serde::Serialize;
 use tauri::State;
 
@@ -14,6 +14,7 @@ impl Client {
         let client = reqwest::Client::builder()
             .redirect(Policy::none())
             .timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(5))
             .build()
             .expect("HTTP client");
         Self(client)
@@ -21,9 +22,18 @@ impl Client {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Response {
     status: u16,
     text: String,
+    /// Seconds Riot asks to wait, usually with a 429.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after: Option<u32>,
+}
+
+/// Only the form in seconds; the one with a date is ignored.
+fn retry_after(headers: &HeaderMap) -> Option<u32> {
+    headers.get(RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()
 }
 
 /// The interface can only talk to the game servers and the public catalog.
@@ -60,8 +70,9 @@ pub async fn http_request(
     // without_url: the path contains player IDs.
     let response = request.send().await.map_err(|e| e.without_url().to_string())?;
     let status = response.status().as_u16();
+    let retry_after = retry_after(response.headers());
     let text = response.text().await.map_err(|e| e.without_url().to_string())?;
-    Ok(Response { status, text })
+    Ok(Response { status, text, retry_after })
 }
 
 #[cfg(test)]
@@ -79,5 +90,13 @@ mod tests {
         assert!(!ok("https://pd.na.a.pvp.net:8443/x"));
         assert!(!ok("https://pd.na.a.pvp.net@evil.io/x"));
         assert!(!ok("https://127.0.0.1/x"));
+    }
+    #[test]
+    fn reads_retry_after_in_seconds() {
+        let read = |v: &str| retry_after(&HeaderMap::from_iter([(RETRY_AFTER, v.parse().unwrap())]));
+        assert_eq!(read("12"), Some(12));
+        assert_eq!(read("Wed, 21 Oct 2026 07:28:00 GMT"), None);
+        assert_eq!(read("-1"), None);
+        assert_eq!(retry_after(&HeaderMap::new()), None);
     }
 }
