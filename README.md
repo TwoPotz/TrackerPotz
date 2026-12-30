@@ -30,9 +30,10 @@ One TypeScript codebase drives both apps. The iPhone version needs nothing runni
 ## Features
 
 - **Live game.** Finds your match and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
+- **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match it's inferred from recent games, because Riot doesn't share it.
 - **Career.** Current and peak rank, averages, streak, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
 - **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %.
-- **Privacy by design.** Players who hide their name appear as "Hidden", and the app never requests their name.
+- **Privacy by design.** Players who hide their name appear as "Hidden", and the app never requests their name or links them to a named player's party.
 - **Demo mode.** Explore the interface without a Riot account.
 
 ## Architecture

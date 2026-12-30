@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadContent } from '../riot/content';
-import { DEMO_CONTENT, DEMO_MATCH, DEMO_STATS, demoCareer, withRealIcons } from '../riot/demo';
+import { DEMO_CONTENT, DEMO_MATCH, DEMO_PARTIES, DEMO_STATS, demoCareer, withRealIcons } from '../riot/demo';
 import type { CareerQueue } from '../riot/career';
 import { CareerView } from './Career';
 import { Tabs } from './Tabs';
@@ -17,7 +17,7 @@ export function Demo({ onExit }: { onExit: () => void }) {
   return (
     <Tabs
       inMatch
-      live={<Team match={DEMO_MATCH} stats={DEMO_STATS} content={content} />}
+      live={<Team match={DEMO_MATCH} stats={DEMO_STATS} parties={DEMO_PARTIES} content={content} />}
       career={() => <CareerView career={demoCareer(queue)} content={content} queue={queue} onQueue={setQueue} name="You#LAN" exitLabel="Exit demo" onExit={onExit} />}
     />
   );

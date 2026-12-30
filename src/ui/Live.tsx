@@ -5,6 +5,7 @@ import type { RiotApi } from '../riot/api';
 import type { Content } from '../riot/content';
 import { HttpError } from '../riot/http';
 import { fetchLive, type LiveMatch } from '../riot/live';
+import { likelyParties } from '../riot/parties';
 import type { StatsLoader } from '../riot/stats';
 import { Team, type StatsState } from './Team';
 import { isForeground, onForeground } from './foreground';
@@ -26,6 +27,9 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
   const [checked, setChecked] = useState(false);
 
   const names = useMemo(() => new Map<string, string>(), []);
+
+  // `stats` changes whenever another player's recent matches finish loading.
+  const parties = useMemo(() => (match ? likelyParties(match, loader.loaded) : {}), [match, stats, loader]);
 
   const matchId = match?.id;
   useEffect(() => {
@@ -84,7 +88,7 @@ export function Live({ api, loader, me, content, onExpired, onMatch }: Props) {
     <View style={s.fill}>
       {error ? <Text style={s.error}>{error}. Retrying…</Text> : null}
       {match ? (
-        <Team match={match} stats={stats} content={content} />
+        <Team match={match} stats={stats} parties={parties} content={content} />
       ) : (
         <View style={s.center}>
           <Radar />

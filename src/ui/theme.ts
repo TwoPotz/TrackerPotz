@@ -5,5 +5,8 @@ export const C = {
   good: '#6fd48a', bad: '#ff5c69', goodCard: '#1b2a22', errorBg: '#5a2329',
 };
 
+/** Parties. Green and red already mean teams, so they stay out. */
+export const PARTY = ['#3987e5', '#c98500', '#c264d6', '#e8e8ea'];
+
 /** Barlow Condensed for headings and figures; everything else uses the system font. */
 export const F = { bold: 'BarlowCondensed_700Bold', semi: 'BarlowCondensed_600SemiBold' };

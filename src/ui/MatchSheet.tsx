@@ -2,6 +2,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextP
 import type { CareerMatch } from '../riot/career';
 import type { Content } from '../riot/content';
 import type { ScoreRow, Scoreboard } from '../riot/scoreboard';
+import { PartyBadge } from './PartyBadge';
 import { ago, fmt, QUEUES, signed } from './format';
 import { C, F } from './theme';
 
@@ -52,25 +53,49 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
           {rows.map((r) => <Player key={r.key} r={r} color={SIDE_COLORS[side]} content={content} />)}
         </View>
       ))}
+      {groups.some((g) => g.rows.some((r) => r.party)) ? <T style={s.note}>Same number: queued together</T> : null}
       <T style={s.note}>Player names aren’t shown in match history</T>
     </ScrollView>
   );
 }
 
-/** Your rounds on top and the enemy's below, so it doesn't rely on color alone. */
+/** A full match without overtime fits on one line, even on the narrowest iPhone (375 pt). */
+const PER_LINE = 24;
+/** Fixed, so rounds look the same whatever their number or the window width. */
+const ROUND_WIDTH = 13;
+
+/** Rounds won on top and lost below, so it doesn't rely on color alone. */
 function Rounds({ rounds }: { rounds: Scoreboard['rounds'] }) {
   const won = rounds.filter((r) => r === 'us').length;
+  const lines = Array.from({ length: Math.ceil(rounds.length / PER_LINE) }, (_, i) => i * PER_LINE);
   return (
-    <View style={s.rounds} accessible accessibilityLabel={`Rounds: you won ${won}, enemy won ${rounds.length - won}`}>
+    <View style={s.rounds} accessible accessibilityLabel={`Rounds: ${won} won, ${rounds.length - won} lost`}>
       <T style={s.label}>ROUNDS</T>
-      <View style={s.strip}>
-        {rounds.map((r, i) => (
-          <View key={i} style={s.round}>
-            <View style={[s.pip, r === 'us' && { backgroundColor: C.good }]} />
-            <View style={[s.pip, r === 'them' && { backgroundColor: C.bad }]} />
+      {lines.map((from) => (
+        <View key={from} style={s.line}>
+          <View style={s.sides}>
+            <Text style={[s.sideLabel, { color: C.good }]} allowFontScaling={false}>Won</Text>
+            <Text style={[s.sideLabel, { color: C.bad }]} allowFontScaling={false}>Lost</Text>
           </View>
-        ))}
-      </View>
+          <View style={s.strip}>
+            {rounds.slice(from, from + PER_LINE).map((r, i) => (
+              <View key={i} style={s.round}>
+                <Pip letter="W" color={C.good} on={r === 'us'} />
+                <Pip letter="L" color={C.bad} on={r === 'them'} />
+                <Text style={s.roundNumber} allowFontScaling={false}>{from + i + 1}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Pip({ letter, color, on }: { letter: string; color: string; on: boolean }) {
+  return (
+    <View style={[s.pip, on && { backgroundColor: color }]}>
+      {on ? <Text style={s.letter} allowFontScaling={false}>{letter}</Text> : null}
     </View>
   );
 }
@@ -83,7 +108,10 @@ function Player({ r, color, content }: { r: ScoreRow; color: string; content: Co
       <View style={[s.edge, { backgroundColor: color }]} />
       {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.who}>
-        <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
+        <View style={s.nameLine}>
+          <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
+          <PartyBadge party={r.party} />
+        </View>
         <T style={s.sub} numberOfLines={1}>{[r.isMe ? agent?.name : null, tier?.name ?? 'Unranked'].filter(Boolean).join(' · ')}</T>
       </View>
       <T style={[s.value, s.kda]}>{r.kills}/{r.deaths}/{r.assists}</T>
@@ -114,9 +142,14 @@ const s = StyleSheet.create({
   result: { fontFamily: F.bold, fontSize: 34 },
   rr: { color: C.text, fontFamily: F.semi, fontSize: 20 },
   rounds: { paddingHorizontal: 12, gap: 8 },
-  strip: { flexDirection: 'row', gap: 3 },
-  round: { flex: 1, maxWidth: 16, gap: 3 },
-  pip: { height: 12, borderRadius: 3, backgroundColor: C.card },
+  line: { flexDirection: 'row', gap: 6 },
+  sides: { gap: 3 },
+  sideLabel: { height: 14, fontSize: 11, lineHeight: 14, fontWeight: '600' },
+  strip: { flexDirection: 'row' },
+  round: { width: ROUND_WIDTH, flexShrink: 0, gap: 3 },
+  pip: { height: 14, marginHorizontal: 1, borderRadius: 3, backgroundColor: C.card },
+  letter: { color: C.bg, fontFamily: F.bold, fontSize: 12, lineHeight: 14, textAlign: 'center' },
+  roundNumber: { color: C.dim, fontSize: 9, textAlign: 'center' },
   group: { paddingHorizontal: 12, gap: 5 },
   groupHead: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 8 },
   side: { flex: 1, fontFamily: F.bold, fontSize: 17 },
@@ -131,7 +164,8 @@ const s = StyleSheet.create({
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
   icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line, marginRight: 8 },
   who: { flex: 1 },
-  name: { color: C.text, fontSize: 15, fontWeight: '600' },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { flexShrink: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   sub: { color: C.dim, fontSize: 12 },
   value: { color: C.text, fontFamily: F.semi, fontSize: 18 },
   note: { color: C.dim, fontSize: 12, textAlign: 'center' },

@@ -41,6 +41,8 @@ export function computeStats(details: any[], puuid: string): Omit<Stats, 'tier'>
 export class StatsLoader {
   private players = new Map<string, Promise<Stats>>();
   private details = new Map<string, Promise<any>>();
+  /** Every match loaded so far. */
+  readonly loaded: any[] = [];
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private api: RiotApi) {}
@@ -68,7 +70,11 @@ export class StatsLoader {
   match(id: string): Promise<any> {
     let job = this.details.get(id);
     if (!job) {
-      job = this.api.matchDetails(id).then(slim);
+      job = this.api.matchDetails(id).then((d) => {
+        const match = slim(d);
+        this.loaded.push(match);
+        return match;
+      });
       this.details.set(id, job);
       job.catch(() => this.details.delete(id));
     }
@@ -76,7 +82,7 @@ export class StatsLoader {
   }
 }
 
-/** Keeps only what computeStats, Career and the scoreboard use; the rest would waste memory. */
+/** Keeps only what computeStats, Career, the scoreboard and parties use; the rest would waste memory. */
 function slim(d: any) {
   return {
     matchInfo: d.matchInfo && {
@@ -87,7 +93,7 @@ function slim(d: any) {
       teamId: t.teamId, won: t.won, roundsWon: t.roundsWon, numPoints: t.numPoints,
     })),
     players: d.players?.map((p: any) => ({
-      subject: p.subject, teamId: p.teamId, characterId: p.characterId, competitiveTier: p.competitiveTier,
+      subject: p.subject, teamId: p.teamId, partyId: p.partyId, characterId: p.characterId, competitiveTier: p.competitiveTier,
       stats: p.stats && { kills: p.stats.kills, deaths: p.stats.deaths, assists: p.stats.assists,
         score: p.stats.score, roundsPlayed: p.stats.roundsPlayed },
     })),

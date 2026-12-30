@@ -5,6 +5,7 @@ import { sameAccount } from '../src/riot/desktop';
 import { http, HttpError } from '../src/riot/http';
 import { breakdown, fetchCareer, peakTier, toCareerMatch, toInsights, toRank, type Career, type CareerMatch } from '../src/riot/career';
 import { fetchLive } from '../src/riot/live';
+import { likelyParties } from '../src/riot/parties';
 import { toScoreboard } from '../src/riot/scoreboard';
 import { computeStats, StatsLoader } from '../src/riot/stats';
 
@@ -97,6 +98,30 @@ describe('live match', () => {
   });
   it('returns null outside a match', async () => {
     expect(await fetchLive(stub({}), 'me', new Map())).toBeNull();
+  });
+});
+
+describe('parties', () => {
+  const p = (puuid: string, enemy = false, hidden = false) => ({ puuid, enemy, hidden, isMe: false, agentId: '', name: null });
+  const live = (players: ReturnType<typeof p>[], queue = 'competitive') =>
+    ({ id: 'm', phase: 'ingame' as const, mapId: '', queue, players });
+  const past = (parties: Record<string, string>) =>
+    ({ players: Object.entries(parties).map(([subject, partyId]) => ({ subject, partyId })) });
+  it('joins teammates who shared a party in any recent match', () => {
+    const match = live([p('a'), p('b'), p('c'), p('x', true), p('y', true)]);
+    expect(likelyParties(match, [past({ a: '1', c: '1', b: '2' }), past({ x: '3', y: '3', a: '3' })]))
+      .toEqual({ a: 1, c: 1, x: 2, y: 2 });
+    expect(likelyParties(match, [past({ a: '1', b: '1' }), past({ b: '9', c: '9' })])).toEqual({ a: 1, b: 1, c: 1 });
+    expect(likelyParties(match, [past({ a: '1', b: '2' }), { players: [{ subject: 'a' }, { subject: 'b' }] }])).toEqual({});
+  });
+  it('never links a hidden player to a named one', () => {
+    const match = live([p('a'), p('b'), p('h1', false, true), p('h2', false, true)]);
+    const together = past({ a: '1', b: '1', h1: '1', h2: '1' });
+    expect(likelyParties(match, [together])).toEqual({ a: 1, b: 1, h1: 2, h2: 2 });
+    expect(likelyParties(live([p('a'), p('h1', false, true)]), [together])).toEqual({});
+  });
+  it('ignores Deathmatch', () => {
+    expect(likelyParties(live([p('a', true), p('b', true)], 'deathmatch'), [past({ a: '1', b: '1' })])).toEqual({});
   });
 });
 
@@ -214,6 +239,13 @@ describe('scoreboard', () => {
     expect(s.rounds).toEqual(['us', 'them']);
     expect(s.minutes).toBe(30);
     expect(JSON.stringify(s)).not.toMatch(/secret|rival|friend/);
+  });
+  it('numbers parties without exposing their IDs', () => {
+    const m = d('competitive');
+    const withParty = { ...m, players: m.players.map((x) => ({ ...x, partyId: x.teamId === 'Blue' ? 'party-id' : 'solo-id' })) };
+    const s = toScoreboard(withParty, 'me');
+    expect(s.groups.map((g) => g.rows.map((r) => r.party))).toEqual([[1, 1], [null]]);
+    expect(JSON.stringify(s)).not.toMatch(/party-id|solo-id/);
   });
   it('groups everyone together in Deathmatch', () => {
     const s = toScoreboard(d('deathmatch'), 'me');

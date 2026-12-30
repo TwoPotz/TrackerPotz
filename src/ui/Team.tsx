@@ -1,9 +1,11 @@
 import { Image, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
 import type { Content } from '../riot/content';
 import type { LiveMatch, Player } from '../riot/live';
+import type { Parties } from '../riot/parties';
 import { RECENT_MATCHES, type Stats } from '../riot/stats';
 import { fmt, QUEUES } from './format';
 import { Skeleton } from './motion';
+import { PartyBadge } from './PartyBadge';
 import { C, F } from './theme';
 
 export type StatsState = Record<string, Stats | 'error' | undefined>;
@@ -11,7 +13,9 @@ export type StatsState = Record<string, Stats | 'error' | undefined>;
 /** Ten rows fit without scrolling; only Deathmatch, with more players, needs it. */
 const MAX_FIT = 10;
 
-export function Team({ match, stats, content }: { match: LiveMatch; stats: StatsState; content: Content }) {
+type Props = { match: LiveMatch; stats: StatsState; parties: Parties; content: Content };
+
+export function Team({ match, stats, parties, content }: Props) {
   const side = (enemy: boolean) => {
     const players = match.players.filter((p) => p.enemy === enemy);
     if (!players.length) return null;
@@ -21,7 +25,7 @@ export function Team({ match, stats, content }: { match: LiveMatch; stats: Stats
           <T style={[s.side, enemy && s.enemy]}>{enemy ? 'ENEMY TEAM' : 'YOUR TEAM'}</T>
           {['K/D', 'HS', 'WIN'].map((l) => <T key={l} style={s.label}>{l}</T>)}
         </View>
-        {players.map((p) => <Row key={p.puuid} p={p} stats={stats[p.puuid]} content={content} />)}
+        {players.map((p) => <Row key={p.puuid} p={p} stats={stats[p.puuid]} party={parties[p.puuid]} content={content} />)}
       </>
     );
   };
@@ -30,7 +34,10 @@ export function Team({ match, stats, content }: { match: LiveMatch; stats: Stats
       <MatchHeader match={match} stats={stats} content={content} />
       {side(false)}
       {side(true)}
-      <T style={s.note}>Stats from the last {RECENT_MATCHES} competitive matches</T>
+      <T style={s.note} numberOfLines={1}>
+        Last {RECENT_MATCHES} competitive matches
+        {Object.keys(parties).length ? ' · Same number: likely queued together' : null}
+      </T>
     </>
   );
   return match.players.length <= MAX_FIT
@@ -82,7 +89,9 @@ function T(props: TextProps) {
 const kdColor = (kd: number | null) =>
   kd === null ? C.dim : kd >= 1.1 ? C.good : kd < 0.9 ? C.bad : C.text;
 
-function Row({ p, stats, content }: { p: Player; stats: StatsState[string]; content: Content }) {
+type RowProps = { p: Player; stats: StatsState[string]; party?: number; content: Content };
+
+function Row({ p, stats, party, content }: RowProps) {
   const agent = content.agents[p.agentId];
   const [name, tag] = (p.name ?? '').split('#');
   const loaded = stats && stats !== 'error' ? stats : null;
@@ -92,10 +101,13 @@ function Row({ p, stats, content }: { p: Player; stats: StatsState[string]; cont
       <View style={[s.edge, { backgroundColor: p.enemy ? C.bad : C.good }]} />
       {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
       <View style={s.who}>
-        <T style={[s.name, p.hidden && s.dim]} numberOfLines={1}>
-          {p.hidden ? 'Hidden' : name || 'Unknown'}
-          {tag ? <Text style={s.tag}> #{tag}</Text> : null}
-        </T>
+        <View style={s.nameLine}>
+          <T style={[s.name, p.hidden && s.dim]} numberOfLines={1}>
+            {p.hidden ? 'Hidden' : name || 'Unknown'}
+            {tag ? <Text style={s.tag}> #{tag}</Text> : null}
+          </T>
+          <PartyBadge party={party} />
+        </View>
         <T style={s.agent} numberOfLines={1}>
           {[agent?.name ?? 'Picking agent', loaded ? tier?.name ?? 'Unranked' : null].filter(Boolean).join(' · ')}
         </T>
@@ -151,7 +163,8 @@ const s = StyleSheet.create({
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
   icon: { width: 34, height: 34, borderRadius: 7, backgroundColor: C.line },
   who: { flex: 1 },
-  name: { color: C.text, fontSize: 15, fontWeight: '600' },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { flexShrink: 1, color: C.text, fontSize: 15, fontWeight: '600' },
   tag: { color: C.dim, fontWeight: '400', fontSize: 12 },
   dim: { color: C.dim },
   agent: { color: C.dim, fontSize: 12 },
