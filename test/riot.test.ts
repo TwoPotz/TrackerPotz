@@ -137,9 +137,9 @@ describe('stats', () => {
   });
   it('fetches shared matches once and retries after a failure', async () => {
     const matchDetails = vi.fn(async () => match(true));
-    const mmr = vi.fn(async () => ({ LatestCompetitiveUpdate: { TierAfterUpdate: 16 } }));
-    mmr.mockRejectedValueOnce(new HttpError(429, '', 'h'));
-    const loader = new StatsLoader({ mmr, matchDetails, history: async () => ({ History: [{ MatchID: 'm' }] }) } as unknown as RiotApi);
+    const competitiveUpdates = vi.fn(async () => ({ Matches: [{ MatchID: 'm', TierAfterUpdate: 16 }] }));
+    competitiveUpdates.mockRejectedValueOnce(new HttpError(429, '', 'h'));
+    const loader = new StatsLoader({ competitiveUpdates, matchDetails } as unknown as RiotApi);
     await expect(loader.load('a')).rejects.toMatchObject({ status: 429 });
     const [a, b] = await Promise.all([loader.load('a'), loader.load('b')]);
     expect(a).toMatchObject({ tier: 16, kd: 2 });
