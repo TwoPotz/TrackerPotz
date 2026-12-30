@@ -12,7 +12,7 @@
 type Json = Record<string, any>;
 export type Endpoint =
   | 'corePlayer' | 'coreMatch' | 'pregamePlayer' | 'pregameMatch' | 'names' | 'mmr' | 'updates' | 'history' | 'details'
-  | 'entitlement' | 'userinfo' | 'geo' | 'version' | 'unknown';
+  | 'entitlement' | 'userinfo' | 'geo' | 'version' | 'unknown' | 'partyPlayer' | 'party';
 export type LogEntry = {
   at: number; endpoint: Endpoint; method: string; url: string;
   /** Player or match in the path; '' if there is none. */
@@ -284,6 +284,9 @@ export class FakeRiot {
 
   // ---------- fetch ----------
 
+  /** Labels of the players in my party, besides me. */
+  partyMates: string[] = [];
+
   readonly fetch = async (input: any, init: any = {}): Promise<Response> => {
     const url = new URL(typeof input === 'string' ? input : input.url ?? String(input));
     const method = (init.method ?? 'GET').toUpperCase();
@@ -325,6 +328,8 @@ export class FakeRiot {
       [glz, 'GET', /^\/core-game\/v1\/matches\/([^/]+)$/, 'coreMatch'],
       [glz, 'GET', /^\/pregame\/v1\/players\/([^/]+)$/, 'pregamePlayer'],
       [glz, 'GET', /^\/pregame\/v1\/matches\/([^/]+)$/, 'pregameMatch'],
+      [glz, 'GET', /^\/parties\/v1\/players\/([^/]+)$/, 'partyPlayer'],
+      [glz, 'GET', /^\/parties\/v1\/parties\/([^/]+)$/, 'party'],
       [pd, 'PUT', /^\/name-service\/v2\/players()$/, 'names'],
       [pd, 'GET', /^\/mmr\/v1\/players\/([^/]+)$/, 'mmr'],
       [pd, 'GET', /^\/mmr\/v1\/players\/([^/]+)\/competitiveupdates$/, 'updates'],
@@ -376,6 +381,12 @@ export class FakeRiot {
       case 'pregamePlayer': return mine && m.stage === 'pregame' ? this.json(mine) : none();
       case 'coreMatch': return m?.id === id && core ? this.json(this.coreBody()) : none();
       case 'pregameMatch': return m?.id === id && m.stage === 'pregame' ? this.json(this.pregameBody()) : none();
+      // Nobody can look up the party of another player either.
+      case 'partyPlayer': return id === uid(this.me)
+        ? this.json({ Subject: id, Version: 1, CurrentPartyID: uid('my-party'), Invites: null, Requests: [] }) : none();
+      case 'party': return id === uid('my-party') ? this.json({
+        ID: id, Version: 1, Members: [this.me, ...this.partyMates].map((x) => ({ Subject: uid(x), CompetitiveTier: 0 })),
+      }) : none();
       case 'names': return this.json((entry.body as string[]).flatMap((x) => {
         const a = this.accounts.get(x);
         return a ? [{ DisplayName: '', Subject: a.id, GameName: a.gameName, TagLine: a.tagLine }] : [];

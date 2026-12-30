@@ -18,12 +18,15 @@ export function numberRepeated(values: (string | undefined)[]): (number | null)[
 /** What the latest match that two players shared says about them. */
 type Evidence = { at: number; together: boolean };
 
-/** Linking a hidden player to a named one would help identify them, so they never mix. */
-const comparable = (a: Player, b: Player) => a.enemy === b.enemy && a.hidden === b.hidden;
+/**
+ * Whether past matches may link two players. Linking a hidden player to a named one would help identify them,
+ * so they never mix. My own party is already known, so nothing about it is inferred.
+ */
+export const comparable = (a: Player, b: Player) => a.enemy === b.enemy && a.hidden === b.hidden && !a.mine && !b.mine;
 const pair = (i: number, j: number) => (i < j ? `${i}-${j}` : `${j}-${i}`);
 
 /**
- * Riot doesn't share parties during a match, so they are inferred: teammates who were in the same
+ * During a match Riot only tells my own party, so the rest are inferred: teammates who were in the same
  * party in a recent match are probably queued together now. The latest match two players shared
  * decides, so a party that has since split up doesn't count.
  *
@@ -56,7 +59,7 @@ export class PartyTracker {
 
   /** Starts over with a new match; within one, only the players may change (the enemy team appears). */
   private follow({ id, queue, players }: LiveMatch): boolean {
-    const roster = [queue, ...players.map((p) => `${p.puuid}:${p.enemy}:${p.hidden}`)].join();
+    const roster = [queue, ...players.map((p) => `${p.puuid}:${p.enemy}:${p.hidden}:${p.mine}`)].join();
     if (id === this.matchId && roster === this.roster) return false;
     // A number carried over from when the player was named would give them away.
     const revealed = players.some((p) => (this.hidden.get(p.puuid) ?? p.hidden) !== p.hidden);
@@ -89,7 +92,8 @@ export class PartyTracker {
 
   /** Joins pairs from the newest evidence back, never putting together two players last seen apart. */
   private groups(players: Player[]): number[][] {
-    const groupOf = players.map((_, i) => [i]);
+    const ours = players.flatMap((p, i) => (p.mine ? [i] : []));
+    const groupOf = players.map((p, i) => (p.mine ? ours : [i]));
     const links = [...this.evidence].filter(([, e]) => e.together).sort(([, a], [, b]) => b.at - a.at);
     for (const [key] of links) {
       const [i, j] = key.split('-').map(Number);

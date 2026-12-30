@@ -18,17 +18,21 @@ type Props = {
   api: RiotApi; loader: MatchSource; me: string; content: Content; active: boolean; onExpired: () => void;
   /** When a live match ends, Career looks for it. */
   inMatch?: boolean;
+  /** Keeps what is known of a player after this closes. */
+  known?: CareerCache;
 } & HeaderProps;
-type HeaderProps = { name: string; exitLabel: string; /** Absent on Windows, where the Riot Client decides the account. */ onExit?: () => void };
+type HeaderProps = { name: string; exitLabel: string; /** Absent on Windows, where the Riot Client decides the account. */ onExit?: () => void;
+  /** Someone else's career. */
+  theirs?: boolean };
 
 /** If the match that just ended hasn't reached the history yet, it's looked for once more. */
 const RECHECK_MS = 60_000;
 
 /** Loads when the tab opens or the mode changes, but only if something may have changed since. */
-export function Career({ api, loader, me, content, active, onExpired, inMatch = false, ...header }: Props) {
+export function Career({ api, loader, me, content, active, onExpired, inMatch = false, known, ...header }: Props) {
   const [queue, setQueue] = useState<CareerQueue>('competitive');
   // Survives a new session of the same account.
-  const cache = useMemo(() => new CareerCache(me), [me]);
+  const cache = useMemo(() => known ?? new CareerCache(me), [known, me]);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +110,7 @@ type ViewProps = {
 } & HeaderProps;
 
 export function CareerView({
-  career, content, queue, onQueue, loading = false, error, onRefresh, name, exitLabel, onExit,
+  career, content, queue, onQueue, loading = false, error, onRefresh, name, exitLabel, onExit, theirs = false,
 }: ViewProps) {
   const [player, tag] = name.split('#');
   return (
@@ -120,8 +124,8 @@ export function CareerView({
         </Text>
         {onExit ? (
           <Pressable onPress={onExit} hitSlop={8} style={s.exit} accessibilityRole="button">
-            <Text style={s.sub}>{exitLabel}</Text>
-            <ExitIcon color={C.dim} size={16} />
+            <Text style={theirs ? s.done : s.sub}>{exitLabel}</Text>
+            {theirs ? null : <ExitIcon color={C.dim} size={16} />}
           </Pressable>
         ) : null}
       </View>
@@ -136,7 +140,7 @@ export function CareerView({
         ))}
       </ScrollView>
       {error ? <Text style={s.error}>{error}. Pull down to retry.</Text> : null}
-      {career ? <Body career={career} content={content} complete={!loading && !error} /> : null}
+      {career ? <Body career={career} content={content} complete={!loading && !error} owner={theirs ? player : undefined} /> : null}
       {loading && career?.matches.length ? <ActivityIndicator color={C.accent} style={s.spinner} /> : null}
       {loading && !career?.matches.length ? <Placeholder card={!career} /> : null}
     </ScrollView>
@@ -155,7 +159,9 @@ function Placeholder({ card }: { card: boolean }) {
 
 const tone = (n: number) => (n > 0 ? C.good : n < 0 ? C.bad : C.text);
 
-const Body = memo(function Body({ career, content, complete }: { career: CareerData; content: Content; complete: boolean }) {
+const Body = memo(function Body({ career, content, complete, owner }: {
+  career: CareerData; content: Content; complete: boolean; /** Whose career it is, unless it's mine. */ owner?: string;
+}) {
   const { rank, totals: t, insights: i, matches } = career;
   const [open, setOpen] = useState<CareerMatch | null>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -219,7 +225,7 @@ const Body = memo(function Body({ career, content, complete }: { career: CareerD
       {matches.map((m) => <Row key={m.id} m={m} when={ago(m.startedAt)} content={content} onOpen={setOpen} />)}
       {complete && !matches.length ? <Text style={s.note}>No recent matches in this mode</Text> : null}
       {matches.length > played.length ? <Text style={s.note}>Deathmatch isn’t counted in the stats above</Text> : null}
-      <MatchSheet match={open} content={content} onClose={close} />
+      <MatchSheet match={open} content={content} onClose={close} owner={owner} />
     </>
   );
 });
@@ -334,6 +340,7 @@ const s = StyleSheet.create({
   player: { flex: 1, color: C.text, fontFamily: F.bold, fontSize: 30 },
   tag: { color: C.dim, fontFamily: F.semi, fontSize: 20 },
   exit: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  done: { color: C.text, fontSize: 15, fontWeight: '600' },
   placeholder: { gap: 12 },
   boneCard: { height: 116, borderRadius: 18 },
   boneTile: { flex: 1, height: 88, borderRadius: 18 },

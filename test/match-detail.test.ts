@@ -104,3 +104,16 @@ describe('demo', () => {
     for (const p of DEMO_MATCH.players) expect(DEMO_CONTENT.agents[p.agentId]).toBeDefined();
   });
 });
+
+describe('demo careers of other players', () => {
+  it('tell the same matches from their side', () => {
+    const mine = demoCareer('all').matches;
+    const ally = demoCareer('all', 'b').matches, enemy = demoCareer('all', 'f').matches;
+    expect(ally.map((m) => m.result)).toEqual(mine.map((m) => m.result));
+    const opposite = { win: 'loss', loss: 'win', draw: 'draw' };
+    expect(enemy.map((m) => m.result)).toEqual(mine.map((m) => m.result && opposite[m.result]));
+    for (const m of ally) expect(m.scoreboard.groups.flatMap((g) => g.rows).filter((r) => r.isMe)).toHaveLength(1);
+    expect(demoCareer('competitive', 'e')).toMatchObject({ rank: { tier: 0, rr: null }, matches: [] });
+    expect(demoCareer('competitive', 'f').rank.history!.at(-1)).toMatchObject({ tier: 16, rr: 5 });
+  });
+});

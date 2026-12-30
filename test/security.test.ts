@@ -78,6 +78,54 @@ describe('hidden players', () => {
     expect(names).toHaveBeenCalledTimes(1);
   });
 
+  describe('and my own party', () => {
+    const party = (members: string[], over: object = {}) => {
+      const api = {
+        names: vi.fn(async (ids: string[]) => ids.map((i) => ({ Subject: i, GameName: `name-${i}`, TagLine: 'T' }))),
+        partyPlayer: vi.fn(async () => ({ CurrentPartyID: 'P' })),
+        party: vi.fn(async () => ({ ID: 'P', Members: members.map((Subject) => ({ Subject })) })),
+        corePlayer: async () => ({ MatchID: 'm' }),
+        coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS', Players: [
+          player('me', 'Blue', false), player('friend', 'Blue', true), player('stranger', 'Blue', true), player('rival', 'Red', true),
+        ] }),
+        ...over,
+      };
+      const mine = { matchId: '', members: new Set<string>() };
+      const cache = new Map<string, string>();
+      return { api, poll: async () => (await fetchLive(api as unknown as RiotApi, 'me', cache, 'full', null, mine))!.players
+        .filter((p) => p.name).map((p) => p.puuid) };
+    };
+
+    it('show only its members, and ask for it once per match', async () => {
+      const { api, poll } = party(['me', 'friend', 'rival']);
+      expect(await poll()).toEqual(['me', 'friend']);
+      expect(await poll()).toEqual(['me', 'friend']);
+      expect(api.names.mock.calls).toEqual([[['me', 'friend']]]);
+      expect(api.partyPlayer).toHaveBeenCalledTimes(1);
+      expect(api.party).toHaveBeenCalledTimes(1);
+    });
+    it('stay hidden if the party is not mine or Riot has none', async () => {
+      expect(await party(['friend', 'stranger']).poll()).toEqual(['me']);
+      expect(await party([], { party: async () => null }).poll()).toEqual(['me']);
+    });
+    it('stay hidden while the party fails to load, and it is asked for again', async () => {
+      let down = true;
+      const { poll } = party([], { party: async () => {
+        if (down) throw new Error('down');
+        return { Members: [{ Subject: 'me' }, { Subject: 'friend' }] };
+      } });
+      expect(await poll()).toEqual(['me']);
+      down = false;
+      expect(await poll()).toEqual(['me', 'friend']);
+    });
+    it('is not asked for without teammates', async () => {
+      const { api, poll } = party(['me'], { coreMatch: async () => ({ MatchID: 'm', State: 'IN_PROGRESS',
+        Players: [player('me', 'me', false), player('rival', 'rival', true)] }) });
+      expect(await poll()).toEqual(['me']);
+      expect(api.partyPlayer).not.toHaveBeenCalled();
+    });
+  });
+
   it('do not reveal a name through the match details kept in memory', async () => {
     const loader = new StatsLoader({
       matchDetails: async () => ({ players: [{ subject: 'x', gameName: 'secret', tagLine: 'TAG', stats: {} }] }),

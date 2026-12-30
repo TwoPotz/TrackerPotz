@@ -7,16 +7,20 @@ import { PartyBadge } from './PartyBadge';
 import { ago, fmt, QUEUES, signed } from './format';
 import { C, F } from './theme';
 
-type Props = { match: CareerMatch | null; content: Content; onClose: () => void };
+type Props = {
+  match: CareerMatch | null; content: Content; onClose: () => void;
+  /** Whose match it is, unless it's mine. */
+  owner?: string;
+};
 
 /** Memoized: the career behind it keeps updating while its matches load. */
-export const MatchSheet = memo(function MatchSheet({ match, content, onClose }: Props) {
+export const MatchSheet = memo(function MatchSheet({ match, content, onClose, owner }: Props) {
   // The sheet keeps its content while it slides away.
   const [last, setLast] = useState(match);
   if (match && match !== last) setLast(match);
   return (
     <Modal visible={match !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {last ? <Sheet key={last.id} m={last} content={content} onClose={onClose} /> : null}
+      {last ? <Sheet key={last.id} m={last} content={content} onClose={onClose} owner={owner} /> : null}
     </Modal>
   );
 });
@@ -32,9 +36,10 @@ const ENDS: Record<RoundEnd, string> = {
   elimination: 'Elimination', detonation: 'Spike detonated', defuse: 'Spike defused', time: 'Time ran out', surrender: 'Surrender',
 };
 const SIDES = { us: 'YOUR TEAM', them: 'ENEMY TEAM', all: 'PLAYERS' };
+const THEIR_SIDES = { us: 'THEIR TEAM', them: 'OPPONENTS', all: 'PLAYERS' };
 const SIDE_COLORS = { us: C.good, them: C.bad, all: C.text };
 
-function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onClose: () => void }) {
+function Sheet({ m, content, onClose, owner }: { m: CareerMatch; content: Content; onClose: () => void; owner?: string }) {
   const map = content.maps[m.mapId];
   const color = m.result === 'win' ? C.good : m.result === 'loss' ? C.bad : C.text;
   // Worked out once, when the sheet opens.
@@ -67,20 +72,20 @@ function Sheet({ m, content, onClose }: { m: CareerMatch; content: Content; onCl
       {groups.map(({ side, rows }) => (
         <View key={side} style={s.group}>
           <View style={s.groupHead}>
-            <T style={[s.side, { color: SIDE_COLORS[side] }]}>{SIDES[side]}</T>
+            <T style={[s.side, { color: SIDE_COLORS[side] }]}>{(owner ? THEIR_SIDES : SIDES)[side]}</T>
             <T style={[s.label, s.kda]}>K/D/A</T>
             {columns.map((c) => <T key={c.key} style={[s.label, s.col]}>{c.label}</T>)}
           </View>
           {rows.map((r) => (
             <Player
-              key={r.key} id={side + r.key} r={r} color={SIDE_COLORS[side]} content={content} columns={columns}
+              key={r.key} id={side + r.key} r={r} owner={owner} color={SIDE_COLORS[side]} content={content} columns={columns}
               open={open === side + r.key} onToggle={toggle}
             />
           ))}
         </View>
       ))}
       {all.some(({ r }) => r.impact) ? <T style={s.note}>Tap a player for more. KAST: rounds with a kill, assist, survival or trade</T> : null}
-      {all.some(({ r }) => r.party) ? <T style={s.note}>Same number: queued together</T> : null}
+      {!owner && all.some(({ r }) => r.party) ? <T style={s.note}>Same number: queued together</T> : null}
       <T style={s.note}>Player names aren’t shown in match history</T>
     </ScrollView>
   );
@@ -149,11 +154,11 @@ function Pip({ letter, color, on }: { letter: string; color: string; on: boolean
 }
 
 type PlayerProps = {
-  id: string; r: ScoreRow; color: string; content: Content; columns: Column[]; open: boolean; onToggle: (id: string) => void;
+  id: string; r: ScoreRow; owner?: string; color: string; content: Content; columns: Column[]; open: boolean; onToggle: (id: string) => void;
 };
 
 /** Only the rows that open or close render again. */
-const Player = memo(function Player({ id, r, color, content, columns, open, onToggle }: PlayerProps) {
+const Player = memo(function Player({ id, r, owner, color, content, columns, open, onToggle }: PlayerProps) {
   const agent = content.agents[r.agentId];
   const tier = r.tier ? content.tiers[r.tier] : undefined;
   return (
@@ -166,8 +171,9 @@ const Player = memo(function Player({ id, r, color, content, columns, open, onTo
         {agent?.icon ? <Image source={{ uri: agent.icon }} style={s.icon} /> : <View style={s.icon} />}
         <View style={s.who}>
           <View style={s.nameLine}>
-            <T style={s.name} numberOfLines={1}>{r.isMe ? 'You' : agent?.name ?? 'Unknown'}</T>
-            <PartyBadge party={r.party} />
+            <T style={s.name} numberOfLines={1}>{r.isMe ? owner ?? 'You' : agent?.name ?? 'Unknown'}</T>
+            {/* Who a named player queues with could point to someone who hides their name. */}
+            {owner ? null : <PartyBadge party={r.party} />}
           </View>
           <T style={s.sub} numberOfLines={1}>{[r.isMe ? agent?.name : null, tier?.name ?? 'Unranked'].filter(Boolean).join(' · ')}</T>
         </View>

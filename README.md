@@ -17,7 +17,7 @@ TypeScript · React Native · Expo · Rust · Tauri 2 · GitHub Actions
 
 </div>
 
-TrackerPotz shows both teams of your current match on one screen: agent, rank, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
+TrackerPotz shows both teams of your current match on one screen: agent, rank, RR, account level, K/D, headshot % and win rate for all ten players. It also turns your own match history into trends, rankings and full scoreboards.
 
 One TypeScript codebase drives both apps. The iPhone version needs nothing running on the PC. The Windows version is a single 3.7 MB `.exe`.
 
@@ -30,11 +30,11 @@ One TypeScript codebase drives both apps. The iPhone version needs nothing runni
 ## Features
 
 - **Agent select.** Who has locked, the time left, missing roles, which of your agents could cover them, and each ally's recent record on their pick.
-- **Live game.** Finds your match and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
-- **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match it's inferred from recent games, because Riot doesn't share it.
-- **Career.** Current and peak rank, averages, streak, last session, rank progress, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode.
+- **Live game.** Finds your match, shows which server hosts it and loads both teams, even if you open the app mid-game. Enemies appear once the match starts, never during agent select.
+- **Parties.** Players who queue together share a group icon with the same number and color. In past matches this comes from Riot's data; in a live match Riot only tells your own party, so the rest are inferred from the last 20 games of each player. A group's first game together can't be detected until it ends.
+- **Career.** Current and peak rank, averages, streak, last session, rank progress, RR over 7 days, top agents and maps, and ACS per game over your last 20 matches, filtered by mode. During a match, tap any player who shows their name to see theirs.
 - **Match detail.** Round-by-round result and a ten-player scoreboard with K/D/A, ACS, ADR and headshot %. Tap a player for KAST, first kills, clutches and more.
-- **Privacy by design.** Players who hide their name appear as "Hidden", and the app never requests their name or links them to a named player's party.
+- **Privacy by design.** Players who hide their name appear as "Hidden" with their stats, and the app never requests their name or links them to a named player's party. The only exception is your own party, whose members you already know. It leaves out what could identify them, such as their exact RR from Immortal up, and it doesn't show the level of anyone who hides it.
 - **Demo mode.** Explore the interface without a Riot account.
 
 ## Architecture

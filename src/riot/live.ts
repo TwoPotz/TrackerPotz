@@ -1,5 +1,6 @@
 import type { RiotApi } from './api';
 import { HttpError } from './http';
+import { serverCity } from './server';
 
 /** An ally's pick in agent select. */
 export type Pick = 'none' | 'hovering' | 'locked';
@@ -8,10 +9,17 @@ export type Player = {
   puuid: string;
   isMe: boolean;
   enemy: boolean;
-  /** The player chose to hide their name: their stats are shown, but their name is never requested. */
+  /**
+   * The player chose to hide their name: their stats are shown, but their name is never requested.
+   * False for my own party, whose members I already know.
+   */
   hidden: boolean;
   agentId: string;
   name: string | null;
+  /** Queued with me: Riot says so. Absent if I'm on my own. */
+  mine?: true;
+  /** Account level, unless the player hides it: Valorant has a setting for it, separate from the name's. */
+  level?: number;
   /** Agent select only. */
   pick?: Pick;
   /** Rank sent with agent select, if any. It fills in until the player's stats load. */
@@ -24,6 +32,8 @@ export type LiveMatch = {
   phase: 'pregame' | 'ingame';
   mapId: string;
   queue: string;
+  /** City where the match is hosted, if Riot says it. */
+  server?: string;
   players: Player[];
   /** Agent select only. */
   clock?: Clock;
@@ -46,6 +56,8 @@ function toPlayers(players: any[], me: string, myTeam?: string): Player[] {
         hidden: !isMe && p.PlayerIdentity?.Incognito !== false,
         agentId: String(p.CharacterID ?? '').toLowerCase(),
         name: null,
+        level: p.PlayerIdentity?.AccountLevel > 0 && (isMe || p.PlayerIdentity.HideAccountLevel === false)
+          ? p.PlayerIdentity.AccountLevel : undefined,
       };
     })
     .sort((a, b) => Number(a.enemy) - Number(b.enemy) || Number(b.isMe) - Number(a.isMe));
@@ -69,7 +81,7 @@ export function parsePregame(m: any, me: string, now = Date.now()): LiveMatch {
   const raw: any[] = m.AllyTeam?.Players ?? [];
   const bySubject = new Map(raw.map((p) => [p.Subject, p]));
   return {
-    id: m.ID, phase: 'pregame', mapId: mapId(m), queue: m.QueueID ?? '',
+    id: m.ID, phase: 'pregame', mapId: mapId(m), queue: m.QueueID ?? '', server: serverCity(m.GamePodID),
     players: toPlayers(raw, me).map((p) => {
       const { CharacterSelectionState, CompetitiveTier } = bySubject.get(p.puuid);
       const pick = p.agentId ? PICKS[CharacterSelectionState] ?? 'none' : 'none';
@@ -86,8 +98,37 @@ export function parseCore(m: any, me: string): LiveMatch {
   const players = (m.Players ?? []).filter((p: any) => !p.IsCoach || p.Subject === me);
   const myTeam = players.find((p: any) => p.Subject === me)?.TeamID;
   return {
-    id: m.MatchID, phase: 'ingame', mapId: mapId(m), queue: m.MatchmakingData?.QueueID ?? '',
+    id: m.MatchID, phase: 'ingame', mapId: mapId(m), queue: m.MatchmakingData?.QueueID ?? '', server: serverCity(m.GamePodID),
     players: myTeam === undefined ? [] : toPlayers(players, me, myTeam),
+  };
+}
+
+/** Who is in my party, asked once per match. */
+export type MyParty = { matchId: string; members: Set<string> };
+
+/** Marks my own party and shows their names, even if hidden. Enemies are left out: in custom games the whole lobby is one party. */
+async function markMyParty(api: RiotApi, me: string, live: LiveMatch, mine: MyParty): Promise<LiveMatch> {
+  if (live.players.filter((p) => !p.enemy).length < 2) return live;
+  if (mine.matchId !== live.id) {
+    try {
+      const id = (await api.partyPlayer())?.CurrentPartyID;
+      const members: string[] = ((id ? await api.party(id) : null)?.Members ?? []).map((p: any) => p.Subject);
+      // A party without me in it isn't mine.
+      mine.members = new Set(members.includes(me) ? members : []);
+      mine.matchId = live.id;
+    } catch (e) {
+      if (e instanceof HttpError && e.expired) throw e;
+      // Without it they stay hidden for now, and the next poll asks again.
+      return live;
+    }
+  }
+  const ours = live.players.filter((p) => !p.enemy && mine.members.has(p.puuid));
+  if (ours.length < 2) return live;
+  // A custom game has no queue, and there the party is the whole lobby.
+  const queued = live.queue !== '';
+  return {
+    ...live,
+    players: live.players.map((p) => (ours.includes(p) ? { ...p, hidden: false, ...(queued && { mine: true as const }) } : p)),
   };
 }
 
@@ -97,19 +138,21 @@ export function parseCore(m: any, me: string): LiveMatch {
  */
 export async function fetchLive(
   api: RiotApi, me: string, names: Map<string, string>, probe: Probe = 'full', previous: LiveMatch | null = null,
+  mine: MyParty = { matchId: '', members: new Set() },
 ): Promise<LiveMatch | null> {
   if (!previous && probe !== 'idle') probe = 'full';
-  const live = await find(api, me, probe, previous);
+  const found = await find(api, me, probe, previous);
   // A probe that only confirmed the previous match has nothing new to name.
-  if (!live || live === previous) return live;
+  if (!found || found === previous) return found;
+  const live = await markMyParty(api, me, found, mine);
 
   const missing = live.players.filter((p) => !p.hidden && !names.has(p.puuid)).map((p) => p.puuid);
   if (missing.length) {
     // Names are the least of it: without them the match is still worth showing, and the next poll asks again.
-    const found = await api.names(missing).catch((e) => { if (e instanceof HttpError && e.expired) throw e; return null; });
-    for (const n of found ?? []) names.set(n.Subject, n.GameName ? `${n.GameName}#${n.TagLine}` : '');
+    const answer = await api.names(missing).catch((e) => { if (e instanceof HttpError && e.expired) throw e; return null; });
+    for (const n of answer ?? []) names.set(n.Subject, n.GameName ? `${n.GameName}#${n.TagLine}` : '');
     // Players without a name in the answer aren't asked for again on every poll.
-    if (found) for (const id of missing) if (!names.has(id)) names.set(id, '');
+    if (answer) for (const id of missing) if (!names.has(id)) names.set(id, '');
   }
   return {
     ...live,
