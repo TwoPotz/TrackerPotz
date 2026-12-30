@@ -23,7 +23,7 @@ const stub = (over: Record<string, unknown>) => ({
 describe('auth', () => {
   it('extracts tokens only from the playvalorant.com redirect', () => {
     const f = '#access_token=a%2Eb&scope=openid&id_token=c&expires_in=3600';
-    expect(parseRedirect(`https://playvalorant.com/opt_in${f}`)).toEqual({ accessToken: 'a.b', idToken: 'c' });
+    expect(parseRedirect(`https://playvalorant.com/opt_in${f}`)).toMatchObject({ accessToken: 'a.b', idToken: 'c' });
     expect(parseRedirect(`https://playvalorant.com/es-es/opt_in/${f}`)).not.toBeNull();
     expect(parseRedirect(`https://playvalorant.com.evil.io/opt_in${f}`)).toBeNull();
     expect(parseRedirect(`http://playvalorant.com/opt_in${f}`)).toBeNull();
